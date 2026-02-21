@@ -1,4 +1,5 @@
 ### GitHub Sync
+@host=http://127.0.0.1:3000
 POST {{host}}/github/sync
 Content-Type: application/json
 
@@ -18,9 +19,9 @@ Content-Type: application/json
 {
   "namespace": "AWS/Lambda",
   "metric_name": "Invocations",
-  "resource_id": "my-function",
+  "resource_id": "image-processor",
   "dimensions": {
-    "FunctionName": "my-function"
+    "FunctionName": "image-processor"
   },
   "stat": "Sum",
   "period": 3600,
