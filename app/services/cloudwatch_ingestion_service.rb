@@ -20,15 +20,24 @@ class CloudwatchIngestionService
 
     dims = dimensions.map { |k, v| { name: k, value: v } }
 
-    response = client.get_metric_statistics(
+    is_percentile = stat.start_with?("p")
+
+    metric_params = {
       namespace: namespace,
       metric_name: metric_name,
       dimensions: dims,
       start_time: start_time.iso8601,
       end_time: end_time.iso8601,
-      period: period_seconds,
-      statistics: [ stat ]
-    )
+      period: period_seconds
+    }
+
+    if is_percentile
+      metric_params[:extended_statistics] = [ stat ]
+    else
+      metric_params[:statistics] = [ stat ]
+    end
+
+    response = client.get_metric_statistics(**metric_params)
 
     records = []
 
@@ -49,9 +58,15 @@ class CloudwatchIngestionService
         next
       end
 
+      value = if is_percentile
+        dp.extended_statistics[stat]
+      else
+        dp.send(stat.downcase.to_sym)
+      end
+
       record.assign_attributes(
         resource_id: resource_id,
-        value: dp.send(stat.downcase.to_sym),
+        value: value,
         unit: dp.unit,
         dimensions: dimensions
       )

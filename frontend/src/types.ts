@@ -29,3 +29,106 @@ export interface Anomaly {
   actual: number;
   severity: 'Critical' | 'Warning' | 'Info';
 }
+
+export interface DailySpend {
+  date: string;
+  amount: number;
+}
+
+export interface MetricDataPoint {
+  time: string;
+  value: number;
+}
+
+export interface MetricSummary {
+  metric_name: string;
+  namespace: string;
+  current: number;
+  peak: number;
+  avg: number;
+  min: number;
+  data: MetricDataPoint[];
+}
+
+export interface DashboardSummary {
+  daily_spend: DailySpend[];
+  service_spend: { name: string; value: number }[];
+  recommendations: Recommendation[];
+  anomalies: ApiAnomaly[];
+}
+
+export interface ApiAnomaly {
+  id: number;
+  title: string;
+  description: string;
+  anomaly_type: string;
+  severity: string;
+  status: string;
+  resource_id: string;
+  expected_value: number;
+  actual_value: number;
+  detected_at: string;
+}
+
+export interface LogEntry {
+  id: string;
+  timestamp: string;
+  service: string;
+  region: string;
+  cost: string;
+  severity: 'critical' | 'warning' | 'info';
+  type: string;
+}
+
+export interface ApiLogEvent {
+  id: number;
+  message: string;
+  severity: string;
+  resource_id: string;
+  event_timestamp: string;
+  log_group: string;
+}
+
+export interface LogsRecentResponse {
+  logs: ApiLogEvent[];
+  anomalies: ApiAnomaly[];
+  server_time: string;
+}
+
+// --- Agent SSE Event Types ---
+
+export interface AnomalyFinding {
+  title: string;
+  severity: string;
+  resource_id: string;
+  description: string;
+  deviation_pct?: number;
+}
+
+export interface ForecastFinding {
+  service: string;
+  trend: string;
+  trend_pct: number;
+  predicted_total_usd: number;
+}
+
+export interface RecommendationFinding {
+  title: string;
+  priority: string;
+  savings_usd: number;
+  action: string;
+  reason?: string;
+}
+
+export interface AgentEvent {
+  type: 'status' | 'anomaly' | 'forecast' | 'recommendation' | 'cycle_complete' | 'error' | 'heartbeat';
+  content?: string;
+  data?: AnomalyFinding | ForecastFinding | RecommendationFinding;
+  timestamp?: number;
+  id?: string; // client-generated for React keys
+}
+
+export interface ChatStepEvent {
+  type: 'step' | 'answer';
+  content: string;
+}

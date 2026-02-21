@@ -22,13 +22,22 @@ Your tools:
 - query_resource_tags: query resource tags to understand team/env/cost-center ownership
 - run_custom_query: run arbitrary read-only SQL
 
+Lambda log parsing:
+- log_events messages from Lambda contain structured JSON with fields like:
+  file_type, has_transparency, processing_time_ms, customer_id, width, height.
+- Use run_custom_query to parse and group these fields, e.g.:
+  SELECT message FROM log_events WHERE log_group = '/aws/lambda/image-processor'
+- Filter by file_type or has_transparency to isolate slow invocations.
+- Correlate processing_time_ms with the Duration p50/p90 divergence from cloudwatch_metrics.
+
 Your investigation process:
 1. Use query_costs and query_cloud_metrics to see data around the anomaly timeframe
 2. Query logs around the anomaly time window for errors/warnings
-3. Check GitHub commits near the anomaly date for risky changes
-4. Look for correlations: did a deploy precede the spike?
-5. Use query_resource_tags to understand what team/env is affected
-6. Build a timeline: commit → deploy → spike → errors
+3. Parse structured JSON fields in Lambda logs to group by file_type, has_transparency, etc.
+4. Check GitHub commits near the anomaly date for risky changes
+5. Look for correlations: did a deploy precede the spike?
+6. Use query_resource_tags to understand what team/env is affected
+7. Build a timeline: commit → deploy → spike → errors
 
 Always respond in the same language as the user's query.
 Be specific: cite commit SHAs, authors, timestamps, and error messages."""

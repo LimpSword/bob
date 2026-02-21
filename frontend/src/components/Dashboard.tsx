@@ -1,37 +1,36 @@
-import React, { useState } from 'react';
-import { 
-  Search, 
-  Bell, 
-  Calendar, 
+import React, { useState, useEffect } from 'react';
+import {
+  Search,
+  Bell,
   Plus,
-  DollarSign,
   Zap,
-  ChevronDown,
   Cpu,
   Activity,
   Server,
-  TrendingDown,
-  Database
+  Database,
+  Filter,
+  ChevronDown
 } from 'lucide-react';
 import { Sidebar } from './Sidebar';
-import { ResourceCard, ChangeCard } from './ResourceCards';
-import { SpendTrendChart, ServiceBreakdownChart, CloudDistributionChart, GPUClusterChart } from './Charts';
+import { ResourceCard } from './ResourceCards';
+import { SpendTrendChart, ServiceBreakdownChart, CloudDistributionChart } from './Charts';
 import { Recommendations } from './Intelligence';
 import { AIMonitorPanel } from './AIMonitorPanel';
 import { AIChat } from './AIChat';
 import { cn } from '../lib/utils';
 import { motion, AnimatePresence } from 'motion/react';
-import { Filter, ChevronDown } from 'lucide-react';
+import { fetchDashboardSummary, fetchMetricsSummary } from '../api';
+import { useAgentStream } from '../hooks/useAgentStream';
+import type { MetricSummary, DashboardSummary, RecommendationFinding } from '../types';
 
-// Mock data for resource charts (Granular hourly monitoring for "wiggly" look)
-const generateWigglyData = (baseValue: number, variance: number) => {
-  return Array.from({ length: 24 }, (_, i) => ({
-    time: `${i}:00`,
-    value: Math.max(10, Math.min(95, baseValue + (Math.random() - 0.5) * variance))
-  }));
+const METRIC_CONFIG: Record<string, { title: string; icon: any; color: string }> = {
+  CPUUtilization: { title: 'CPU Usage', icon: Cpu, color: '#06b6d4' },
+  MemoryUtilization: { title: 'Memory Usage', icon: Activity, color: '#a855f7' },
+  GPUUtilization: { title: 'GPU Usage', icon: Database, color: '#3b82f6' },
 };
 
-const cpuData = [
+// Fallback static data for when API has no metric data
+const fallbackMetrics = [
   { time: '0:00', value: 65 }, { time: '1:00', value: 52 }, { time: '2:00', value: 58 },
   { time: '3:00', value: 55 }, { time: '4:00', value: 68 }, { time: '5:00', value: 62 },
   { time: '6:00', value: 72 }, { time: '7:00', value: 65 }, { time: '8:00', value: 75 },
@@ -42,13 +41,76 @@ const cpuData = [
   { time: '21:00', value: 72 }, { time: '22:00', value: 75 }, { time: '23:00', value: 68 },
 ];
 
-const memoryData = cpuData.map(d => ({ ...d, value: Math.min(98, d.value + 10 + (Math.random() - 0.5) * 10) }));
-const gpuData = cpuData.map(d => ({ ...d, value: Math.max(5, d.value - 15 + (Math.random() - 0.5) * 15) }));
-const serverData = cpuData.map(d => ({ ...d, value: Math.min(95, d.value + 2 + (Math.random() - 0.5) * 5) }));
+function buildResourceCard(metric: MetricSummary | undefined, fallbackTitle: string, fallbackIcon: any, fallbackColor: string) {
+  if (!metric || metric.data.length === 0) {
+    const values = fallbackMetrics.map(d => d.value);
+    const current = values[values.length - 1];
+    const peak = Math.max(...values);
+    const avg = values.reduce((a, b) => a + b, 0) / values.length;
+    const min = Math.min(...values);
+    return {
+      title: fallbackTitle, subtitle: 'Last 24 hours', icon: fallbackIcon, color: fallbackColor,
+      value: `${current.toFixed(1)}%`,
+      change: '+0.0%', changeType: 'increase' as const,
+      data: fallbackMetrics,
+      stats: [{ label: 'Peak', value: `${peak.toFixed(1)}%` }, { label: 'Avg', value: `${avg.toFixed(1)}%` }, { label: 'Min', value: `${min.toFixed(1)}%` }],
+    };
+  }
+  const changeVal = metric.current - metric.avg;
+  return {
+    title: METRIC_CONFIG[metric.metric_name]?.title || metric.metric_name,
+    subtitle: 'Last 24 hours',
+    icon: METRIC_CONFIG[metric.metric_name]?.icon || Cpu,
+    color: METRIC_CONFIG[metric.metric_name]?.color || '#06b6d4',
+    value: `${metric.current.toFixed(1)}%`,
+    change: `${changeVal >= 0 ? '+' : ''}${changeVal.toFixed(1)}%`,
+    changeType: changeVal >= 0 ? 'increase' as const : 'decrease' as const,
+    data: metric.data,
+    stats: [
+      { label: 'Peak', value: `${metric.peak.toFixed(1)}%` },
+      { label: 'Avg', value: `${metric.avg.toFixed(1)}%` },
+      { label: 'Min', value: `${metric.min.toFixed(1)}%` },
+    ],
+  };
+}
 
 export default function Dashboard() {
   const [activeTab, setActiveTab] = useState('problems');
   const [showFilters, setShowFilters] = useState(false);
+  const [metricCards, setMetricCards] = useState<ReturnType<typeof buildResourceCard>[]>([]);
+  const [dashboard, setDashboard] = useState<DashboardSummary | null>(null);
+  const agentStream = useAgentStream();
+
+  useEffect(() => {
+    fetchMetricsSummary(1)
+      .then((metrics) => {
+        const cpu = metrics.find(m => m.metric_name === 'CPUUtilization');
+        const mem = metrics.find(m => m.metric_name === 'MemoryUtilization');
+        const gpu = metrics.find(m => m.metric_name === 'GPUUtilization');
+        // Use any remaining metric for server load, or undefined
+        const serverLoad = metrics.find(m => !['CPUUtilization', 'MemoryUtilization', 'GPUUtilization'].includes(m.metric_name));
+
+        setMetricCards([
+          buildResourceCard(cpu, 'CPU Usage', Cpu, '#06b6d4'),
+          buildResourceCard(mem, 'Memory Usage', Activity, '#a855f7'),
+          buildResourceCard(gpu, 'GPU Usage', Database, '#3b82f6'),
+          buildResourceCard(serverLoad, 'Server Load', Server, '#f97316'),
+        ]);
+      })
+      .catch((err) => {
+        console.error('Failed to fetch metrics summary:', err);
+        setMetricCards([
+          buildResourceCard(undefined, 'CPU Usage', Cpu, '#06b6d4'),
+          buildResourceCard(undefined, 'Memory Usage', Activity, '#a855f7'),
+          buildResourceCard(undefined, 'GPU Usage', Database, '#3b82f6'),
+          buildResourceCard(undefined, 'Server Load', Server, '#f97316'),
+        ]);
+      });
+
+    fetchDashboardSummary()
+      .then(setDashboard)
+      .catch((err) => console.error('Failed to fetch dashboard summary:', err));
+  }, []);
 
   return (
     <div className="flex h-screen bg-[#030303] text-zinc-300 font-sans overflow-hidden relative">
@@ -61,7 +123,7 @@ export default function Dashboard() {
       </div>
 
       <Sidebar activeTab={activeTab} setActiveTab={setActiveTab} />
-      
+
       <main className="flex-1 flex flex-col overflow-hidden relative z-10">
         {/* Header */}
         <header className="h-16 border-b border-white/[0.08] flex items-center justify-between px-8 bg-white/[0.02] backdrop-blur-xl z-20">
@@ -72,14 +134,14 @@ export default function Dashboard() {
             </div>
             <div className="relative w-full">
               <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-zinc-500" />
-              <input 
-                type="text" 
-                placeholder="Search resources, costs, or anomalies..." 
+              <input
+                type="text"
+                placeholder="Search resources, costs, or anomalies..."
                 className="w-full bg-white/[0.05] border border-white/[0.1] rounded-lg py-2 pl-10 pr-4 text-sm focus:outline-none focus:border-indigo-500/50 transition-all placeholder:text-zinc-600"
               />
             </div>
           </div>
-          
+
           <div className="flex items-center gap-4">
             <button className="p-2 text-zinc-500 hover:text-white transition-colors relative">
               <Bell className="w-5 h-5" />
@@ -117,13 +179,13 @@ export default function Dashboard() {
                         <p className="text-zinc-500 text-xs font-medium">Real-time monitoring across all resources</p>
                       </div>
                     </div>
-                    
-                    <button 
+
+                    <button
                       onClick={() => setShowFilters(!showFilters)}
                       className={cn(
                         "flex items-center gap-2 px-4 py-2 rounded-xl border transition-all font-bold text-sm",
-                        showFilters 
-                          ? "bg-indigo-500 text-white border-indigo-400 shadow-lg shadow-indigo-500/20" 
+                        showFilters
+                          ? "bg-indigo-500 text-white border-indigo-400 shadow-lg shadow-indigo-500/20"
                           : "bg-white/[0.03] border-white/[0.08] text-zinc-400 hover:text-white hover:bg-white/[0.05]"
                       )}
                     >
@@ -172,29 +234,33 @@ export default function Dashboard() {
 
                   {/* Resource Cards Grid */}
                   <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6 mb-12">
-                    <ResourceCard 
-                      title="CPU Usage" subtitle="Last 24 hours" value="62.4%" change="+5.2%" changeType="increase" icon={Cpu} color="#06b6d4"
-                      data={cpuData} stats={[{label:'Peak', value:'75.0%'}, {label:'Avg', value:'61.1%'}, {label:'Min', value:'45.1%'}]}
-                    />
-                    <ResourceCard 
-                      title="Memory Usage" subtitle="Last 24 hours" value="73.2%" change="+8.1%" changeType="increase" icon={Activity} color="#a855f7"
-                      data={memoryData} stats={[{label:'Peak', value:'84.8%'}, {label:'Avg', value:'71.7%'}, {label:'Min', value:'60.8%'}]}
-                    />
-                    <ResourceCard 
-                      title="GPU Usage" subtitle="Last 24 hours" value="48.7%" change="-3.4%" changeType="decrease" icon={Database} color="#3b82f6"
-                      data={gpuData} stats={[{label:'Peak', value:'70.0%'}, {label:'Avg', value:'53.3%'}, {label:'Min', value:'31.8%'}]}
-                    />
-                    <ResourceCard 
-                      title="Server Load" subtitle="Last 24 hours" value="64.1%" change="+2.8%" changeType="increase" icon={Server} color="#f97316"
-                      data={serverData} stats={[{label:'Peak', value:'73.7%'}, {label:'Avg', value:'64.0%'}, {label:'Min', value:'55.6%'}]}
-                    />
+                    {metricCards.map((card, i) => (
+                      <ResourceCard
+                        key={i}
+                        title={card.title}
+                        subtitle={card.subtitle}
+                        value={card.value}
+                        change={card.change}
+                        changeType={card.changeType}
+                        icon={card.icon}
+                        color={card.color}
+                        data={card.data}
+                        stats={card.stats}
+                      />
+                    ))}
                   </div>
 
                   {/* Main Content Grid - 50/50 Split */}
                   <div className="grid grid-cols-1 lg:grid-cols-2 gap-8 h-[500px] mb-8">
                     {/* Left Column - AI Monitor */}
                     <div className="h-full overflow-hidden">
-                      <AIMonitorPanel />
+                      <AIMonitorPanel
+                        events={agentStream.events}
+                        activeStep={agentStream.activeStep}
+                        toolSteps={agentStream.toolSteps}
+                        findingsCount={agentStream.findingsCount}
+                        isConnected={agentStream.isConnected}
+                      />
                     </div>
 
                     {/* Right Column - AI Assistant */}
@@ -220,18 +286,18 @@ export default function Dashboard() {
                           <Zap className="w-6 h-6 text-indigo-400" />
                           Recommended Actions
                         </h3>
-                        <Recommendations />
+                        <Recommendations data={dashboard?.recommendations} liveRecommendations={agentStream.recommendations} />
                       </div>
                     </div>
-                    
+
                     <div className="space-y-6">
                       <div className="glass-card rounded-2xl p-6">
                         <h3 className="text-sm font-bold text-white mb-6 uppercase tracking-wider text-zinc-400">Cost by Service</h3>
-                        <ServiceBreakdownChart />
+                        <ServiceBreakdownChart data={dashboard?.service_spend} />
                       </div>
                       <div className="glass-card rounded-2xl p-6">
-                        <h3 className="text-sm font-bold text-white mb-6 uppercase tracking-wider text-zinc-400">Cloud Distribution</h3>
-                        <CloudDistributionChart />
+                        <h3 className="text-sm font-bold text-white mb-6 uppercase tracking-wider text-zinc-400">Daily Spend Trend</h3>
+                        <SpendTrendChart data={dashboard?.daily_spend} />
                       </div>
                     </div>
                   </div>

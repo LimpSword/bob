@@ -53,11 +53,27 @@ ANALYSIS_PROMPTS = [
         "prompt": (
             "Based on current cloud data, propose the top 3 cost optimization recommendations. "
             "For each: title, priority (critical/high/medium), estimated monthly savings in USD, "
-            "and a short action description. "
+            "a short action description, and a 'reason' field that justifies the recommendation "
+            "by referencing the specific data you observed (e.g. actual metric values, cost figures, utilization %). "
             "Respond ONLY with a JSON array. No markdown. "
-            "Example: [{\"title\":\"...\",\"priority\":\"high\",\"savings_usd\":500,\"action\":\"...\"}]"
+            "Example: [{\"title\":\"...\",\"priority\":\"high\",\"savings_usd\":500,\"action\":\"...\","
+            "\"reason\":\"EC2 i-abc averaged 8% CPU over 7d while costing $340/mo\"}]"
         ),
         "alert_type": "recommendation",
+    },
+    {
+        "id": "performance_scan",
+        "prompt": (
+            "Analyze Lambda performance: query cloudwatch_metrics for the image-processor Lambda "
+            "Duration with stat='p50' and stat='p90' over the last 24 hours. "
+            "Compare p50 vs p90 — if p90 is more than 3x p50, flag it as a latency regression. "
+            "Then check Lambda logs for structured JSON fields (file_type, has_transparency, "
+            "processing_time_ms) to identify which input types are slow. "
+            "Respond ONLY with a JSON array of findings. No markdown. "
+            "Example: [{\"title\":\"P90 latency spike\",\"severity\":\"high\",\"resource_id\":\"image-processor\","
+            "\"description\":\"p90=1200ms vs p50=150ms, PNG transparency inputs 8x slower\",\"deviation_pct\":700}]"
+        ),
+        "alert_type": "anomaly",
     },
 ]
 
@@ -88,9 +104,27 @@ def _background_analyst():
                 })
 
                 start = time.time()
-                result = graph.invoke({"messages": [("user", task["prompt"])]})
+                content = ""
+                for event in graph.stream(
+                    {"messages": [("user", task["prompt"])]},
+                    stream_mode="updates",
+                    config={"recursion_limit": 100},
+                ):
+                    for node_name, node_data in event.items():
+                        for msg in node_data.get("messages", []):
+                            # Emit tool call steps so frontend shows live activity
+                            if hasattr(msg, "tool_calls") and msg.tool_calls:
+                                for tc in msg.tool_calls:
+                                    tool_name = tc.get("name", "")
+                                    label = TOOL_LABELS.get(tool_name, f"Using {tool_name}...")
+                                    _push_alert({
+                                        "type": "status",
+                                        "content": f"{task['id'].replace('_', ' ').title()}: {label}",
+                                    })
+                            # Capture the final AI response
+                            if msg.type == "ai" and not getattr(msg, "tool_calls", None) and msg.content:
+                                content = msg.content
                 elapsed = time.time() - start
-                content = result["messages"][-1].content
                 logger.info(f"[AGENT] Task {task['id']} done in {elapsed:.1f}s — response length: {len(content)}")
 
                 # Try to parse JSON from the agent response
@@ -189,7 +223,8 @@ def _stream_agent(message: str):
 
 def _stream_alerts():
     """SSE stream that pushes background analysis alerts to clients."""
-    last_idx = 0
+    with alert_lock:
+        last_idx = len(alert_queue)  # skip history, only stream new events
     while True:
         alert_event.wait(timeout=30)
         with alert_lock:

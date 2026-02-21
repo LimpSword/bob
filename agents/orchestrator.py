@@ -23,6 +23,12 @@ You have 4 specialized sub-agents at your disposal:
 
 5. **send_slack_alert**: Sends an alert to the team's Slack channel. Use this AUTOMATICALLY when you detect a critical or high severity anomaly. Also use it when the user explicitly asks to notify the team or send a Slack message.
 
+Known analysis patterns:
+- **Lambda latency regression**: The image-processor Lambda has Duration percentile data (p50, p90)
+  and structured logs with file_type/has_transparency fields. A p90 >> p50 divergence indicates a
+  subset of invocations (e.g. PNGs with transparency) hitting a slow code path. Use detect_anomalies
+  to spot the divergence, investigate_anomaly to correlate with logs and commits, then propose_solutions.
+
 Workflow for a full analysis:
 1. First call detect_anomalies to find issues
 2. If critical/high anomalies found, call send_slack_alert to notify the team
