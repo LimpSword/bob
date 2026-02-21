@@ -3,7 +3,6 @@
 import json
 import time
 import threading
-import queue
 from contextlib import asynccontextmanager
 
 from fastapi import FastAPI
@@ -14,6 +13,7 @@ from pathlib import Path
 from agents.orchestrator import get_graph
 
 # --- Alert queue: background agent pushes, SSE clients consume ---
+MAX_ALERTS = 500
 alert_queue: list[dict] = []
 alert_lock = threading.Lock()
 alert_event = threading.Event()
@@ -61,6 +61,8 @@ ANALYSIS_PROMPTS = [
 def _push_alert(alert: dict):
     with alert_lock:
         alert_queue.append(alert)
+        if len(alert_queue) > MAX_ALERTS:
+            del alert_queue[: len(alert_queue) - MAX_ALERTS]
     alert_event.set()
 
 
@@ -177,6 +179,9 @@ def _stream_alerts():
     while True:
         alert_event.wait(timeout=30)
         with alert_lock:
+            # If queue was pruned, clamp last_idx to avoid missing/replaying
+            if last_idx > len(alert_queue):
+                last_idx = len(alert_queue)
             new_alerts = alert_queue[last_idx:]
             last_idx = len(alert_queue)
         for alert in new_alerts:

@@ -1,6 +1,7 @@
 """Tools for querying cloud data — via Rails API, with SQLite fallback."""
 
 import os
+import re
 import sqlite3
 import json
 import httpx
@@ -13,6 +14,19 @@ RAILS_URL = os.getenv("RAILS_URL", "http://localhost:3000")
 DB_PATH = os.getenv("DB_PATH", "./storage/development.sqlite3")
 
 
+def _parse_time_range(time_range: str) -> int:
+    """Parse a time range string like '7d', '2w', '1m' into days. Defaults to 7."""
+    match = re.match(r"^(\d+)\s*(d|w|m)$", time_range.strip().lower())
+    if not match:
+        return 7
+    value, unit = int(match.group(1)), match.group(2)
+    if unit == "w":
+        return value * 7
+    if unit == "m":
+        return value * 30
+    return value
+
+
 def _api_get(path: str, params: dict) -> list[dict]:
     try:
         resp = httpx.get(f"{RAILS_URL}/api/{path}", params=params, timeout=5)
@@ -23,7 +37,7 @@ def _api_get(path: str, params: dict) -> list[dict]:
 
 
 def _sql_query(sql: str, params: tuple = ()) -> list[dict]:
-    conn = sqlite3.connect(DB_PATH)
+    conn = sqlite3.connect(f"file:{DB_PATH}?mode=ro", uri=True)
     conn.row_factory = sqlite3.Row
     rows = conn.execute(sql, params).fetchall()
     result = [dict(r) for r in rows]
@@ -42,7 +56,7 @@ def query_cloud_metrics(service: str = "", time_range: str = "7d") -> str:
     Returns:
         JSON list of metric records.
     """
-    days = int(time_range.replace("d", ""))
+    days = _parse_time_range(time_range)
     api_params = {"days": days}
     if service:
         api_params["namespace"] = service
@@ -70,7 +84,7 @@ def query_costs(service: str = "", time_range: str = "7d") -> str:
     Returns:
         JSON list of cost records.
     """
-    days = int(time_range.replace("d", ""))
+    days = _parse_time_range(time_range)
     api_params = {"days": days}
     if service:
         api_params["service"] = service
@@ -99,7 +113,7 @@ def query_logs(service: str = "", level: str = "", time_range: str = "7d") -> st
     Returns:
         JSON list of log events.
     """
-    days = int(time_range.replace("d", ""))
+    days = _parse_time_range(time_range)
     api_params = {"days": days}
     if service:
         api_params["resource_id"] = service
@@ -166,10 +180,11 @@ def run_custom_query(sql: str) -> str:
     Returns:
         JSON list of results.
     """
-    normalized = sql.strip().upper()
-    if not normalized.startswith("SELECT"):
-        return json.dumps({"error": "Only SELECT queries are allowed"})
+    # Only allow a single SELECT statement — strip trailing semicolons and reject multi-statements
+    cleaned = sql.strip().rstrip(";").strip()
+    if not cleaned.upper().startswith("SELECT") or ";" in cleaned:
+        return json.dumps({"error": "Only a single SELECT query is allowed"})
     try:
-        return json.dumps(_sql_query(sql), default=str)
+        return json.dumps(_sql_query(cleaned), default=str)
     except Exception as e:
         return json.dumps({"error": str(e)})
