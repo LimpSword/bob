@@ -661,6 +661,7 @@ def _summarize_tool_result(tool_name: str, content: str, max_len: int = 200) -> 
     if tool_name == "create_pull_request" and isinstance(data, dict):
         url = data.get("html_url", data.get("url", ""))
         title = data.get("title", "")
+        # Truncate long titles for the feed
         if title and len(title) > 60:
             title = title[:57] + "..."
         if url and title:
