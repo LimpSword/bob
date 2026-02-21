@@ -10,6 +10,7 @@ Rails.application.routes.draw do
   post "cloudwatch/sync", to: "cloudwatch#create"
   post "logs/sync", to: "logs#create"
   post "resource_tags/sync", to: "resource_tags#create"
+  post "github/pull_requests", to: "pull_requests#create"
 
   scope "api" do
     get "costs",     to: "api#costs"
