@@ -1,3 +1,0 @@
-module Anthropic
-  VERSION: String
-end
