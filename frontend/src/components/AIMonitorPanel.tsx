@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useRef, useEffect } from 'react';
 import {
   ShieldCheck,
   Clock,
@@ -12,9 +12,12 @@ import {
   Minus,
   CheckCircle,
   XCircle,
+  Play,
+  Eye,
+  Sparkles,
 } from 'lucide-react';
 import { cn } from '../lib/utils';
-import type { AgentEvent, AnomalyFinding, ForecastFinding, RecommendationFinding } from '../types';
+import type { AgentEvent, AnomalyFinding, ForecastFinding, RecommendationFinding, ThinkingStep } from '../types';
 
 const AGENT_STEPS = [
   { id: 'anomaly', label: 'Anomaly Scan', icon: Search, color: 'text-blue-400' },
@@ -35,10 +38,12 @@ function stepIndexFromStatus(content: string | null | undefined): number | null 
 
 interface AIMonitorPanelProps {
   events: AgentEvent[];
+  thinkingSteps: ThinkingStep[];
   activeStep: string | null;
   toolSteps: string[];
   findingsCount: { anomalies: number; forecasts: number; recommendations: number };
   isConnected: boolean;
+  isCycleActive: boolean;
 }
 
 function AnomalyCard({ data }: { data: AnomalyFinding }) {
@@ -179,10 +184,40 @@ function EventCard({ event }: { event: AgentEvent; key?: React.Key }) {
   return null;
 }
 
-export function AIMonitorPanel({ events, activeStep, toolSteps, findingsCount, isConnected }: AIMonitorPanelProps) {
+function ThinkingStepItem({ step }: { step: ThinkingStep; key?: React.Key }) {
+  const iconMap = {
+    start: <Play className="w-3 h-3 text-indigo-400" />,
+    investigating: <Eye className="w-3 h-3 text-blue-400" />,
+    found: <Sparkles className="w-3 h-3 text-emerald-400" />,
+  };
+  const textColor = {
+    start: 'text-indigo-300 font-semibold',
+    investigating: 'text-zinc-400',
+    found: 'text-emerald-300',
+  };
+
+  return (
+    <div className="flex items-start gap-2.5 py-1 animate-in fade-in slide-in-from-bottom-1 duration-300">
+      <div className="mt-0.5 flex-shrink-0">{iconMap[step.action]}</div>
+      <span className={cn('text-[11px] leading-relaxed flex-1', textColor[step.action])}>
+        {step.content}
+      </span>
+      <span className="text-[9px] text-zinc-700 flex-shrink-0 mt-0.5 tabular-nums">{step.time}</span>
+    </div>
+  );
+}
+
+export function AIMonitorPanel({ events, thinkingSteps, activeStep, toolSteps, findingsCount, isConnected, isCycleActive }: AIMonitorPanelProps) {
   const stepIdx = stepIndexFromStatus(activeStep);
-  const isCycleActive = activeStep != null;
   const totalFindings = findingsCount.anomalies + findingsCount.forecasts + findingsCount.recommendations;
+  const thinkingFeedRef = useRef<HTMLDivElement>(null);
+
+  // Auto-scroll thinking feed to bottom
+  useEffect(() => {
+    if (thinkingFeedRef.current) {
+      thinkingFeedRef.current.scrollTop = thinkingFeedRef.current.scrollHeight;
+    }
+  }, [thinkingSteps]);
 
   return (
     <div className="flex flex-col h-full space-y-4">
@@ -236,45 +271,53 @@ export function AIMonitorPanel({ events, activeStep, toolSteps, findingsCount, i
           ))}
         </div>
 
-        {/* Live activity detail: current tool call + findings tally */}
-        <div className="mt-3 space-y-2">
-          {activeStep && (
-            <div className="flex items-center gap-2 px-2">
-              <div className="w-1 h-1 bg-indigo-400 rounded-full animate-pulse" />
-              <span className="text-[10px] text-indigo-300/80 font-medium">{activeStep}</span>
-            </div>
-          )}
+        {/* Findings counter */}
+        {totalFindings > 0 && (
+          <div className="flex items-center gap-3 px-2 pt-3">
+            {findingsCount.anomalies > 0 && (
+              <span className="text-[9px] font-bold text-red-400/80">
+                {findingsCount.anomalies} anomal{findingsCount.anomalies === 1 ? 'y' : 'ies'}
+              </span>
+            )}
+            {findingsCount.forecasts > 0 && (
+              <span className="text-[9px] font-bold text-purple-400/80">
+                {findingsCount.forecasts} forecast{findingsCount.forecasts === 1 ? '' : 's'}
+              </span>
+            )}
+            {findingsCount.recommendations > 0 && (
+              <span className="text-[9px] font-bold text-amber-400/80">
+                {findingsCount.recommendations} rec{findingsCount.recommendations === 1 ? '' : 's'}
+              </span>
+            )}
+          </div>
+        )}
+      </div>
 
-          {/* Tool call history — shows the last few tool calls so you can see what the agent did */}
-          {toolSteps.length > 1 && (
-            <div className="px-2 flex flex-wrap gap-1.5">
-              {toolSteps.slice(-6, -1).map((step, i) => (
-                <span key={i} className="text-[9px] px-1.5 py-0.5 rounded bg-white/[0.04] text-zinc-500 font-medium">
-                  {step.replace(/^.*?:\s*/, '').replace(/\.\.\.$/, '')}
-                </span>
-              ))}
-            </div>
-          )}
-
-          {/* Findings counter */}
-          {totalFindings > 0 && (
-            <div className="flex items-center gap-3 px-2 pt-1">
-              {findingsCount.anomalies > 0 && (
-                <span className="text-[9px] font-bold text-red-400/80">
-                  {findingsCount.anomalies} anomal{findingsCount.anomalies === 1 ? 'y' : 'ies'}
-                </span>
-              )}
-              {findingsCount.forecasts > 0 && (
-                <span className="text-[9px] font-bold text-purple-400/80">
-                  {findingsCount.forecasts} forecast{findingsCount.forecasts === 1 ? '' : 's'}
-                </span>
-              )}
-              {findingsCount.recommendations > 0 && (
-                <span className="text-[9px] font-bold text-amber-400/80">
-                  {findingsCount.recommendations} rec{findingsCount.recommendations === 1 ? '' : 's'}
-                </span>
-              )}
-            </div>
+      {/* AI Thinking Feed — live investigation trail */}
+      <div className="glass-card rounded-xl p-4 border-indigo-500/10">
+        <div className="flex items-center justify-between mb-3">
+          <div className="flex items-center gap-2">
+            {isCycleActive ? (
+              <div className="w-2 h-2 bg-indigo-400 rounded-full animate-pulse" />
+            ) : (
+              <div className="w-2 h-2 bg-zinc-700 rounded-full" />
+            )}
+            <span className="text-[10px] font-bold text-zinc-400 uppercase tracking-widest">
+              {isCycleActive ? 'AI Thinking' : 'AI Idle'}
+            </span>
+          </div>
+          <span className="text-[9px] text-zinc-600">{thinkingSteps.length} steps</span>
+        </div>
+        <div
+          ref={thinkingFeedRef}
+          className="max-h-[160px] overflow-y-auto custom-scrollbar space-y-0.5 pr-1"
+        >
+          {thinkingSteps.length === 0 ? (
+            <p className="text-[10px] text-zinc-700 italic py-2">Waiting for agent to start analyzing...</p>
+          ) : (
+            thinkingSteps.map((step) => (
+              <ThinkingStepItem key={step.id} step={step} />
+            ))
           )}
         </div>
       </div>

@@ -62,6 +62,52 @@ class ApiController < ApplicationController
     render json: records
   end
 
+  # GET /api/resources
+  COST_SERVICE_MAP = {
+    "lambda:function" => "AWS Lambda",
+    "ec2:instance" => "Amazon Elastic Compute Cloud",
+    "rds:db" => "Amazon RDS"
+  }.freeze
+
+  WATCH_FOR_HINTS = {
+    "lambda:function" => "Compare Duration p50 vs p90 for latency divergence; check Errors Sum for error rate spikes",
+    "ec2:instance" => "Check CPUUtilization average and peak; monitor NetworkIn/NetworkOut for traffic anomalies",
+    "rds:db" => "Check DatabaseConnections and CPUUtilization; monitor FreeStorageSpace trend"
+  }.freeze
+
+  def resources
+    resource_ids = (
+      CloudwatchMetric.distinct.pluck(:resource_id) +
+      ResourceTag.distinct.pluck(:resource_id)
+    ).uniq.compact
+
+    result = resource_ids.map do |rid|
+      resource_type = ResourceTag.where(resource_id: rid).pick(:resource_type) || infer_resource_type(rid)
+
+      metrics_available = CloudwatchMetric.where(resource_id: rid)
+        .distinct
+        .pluck(:metric_name, :stat)
+        .map { |name, stat| { metric_name: name, stat: stat } }
+
+      cost_service = COST_SERVICE_MAP[resource_type]
+      cost_summary = if cost_service
+        CostRecord.where(service: cost_service)
+          .where("period_start >= ?", 7.days.ago)
+          .sum(:amount_cents) / 100.0
+      end
+
+      {
+        resource_id: rid,
+        resource_type: resource_type,
+        metrics_available: metrics_available,
+        cost_summary_7d_usd: cost_summary,
+        watch_for: WATCH_FOR_HINTS[resource_type] || "Review available metrics for anomalies"
+      }
+    end
+
+    render json: result
+  end
+
   # GET /api/dashboard_summary?days=7
   def dashboard_summary
     daily_spend = CostRecord.where("period_start >= ?", days_ago)
@@ -134,6 +180,15 @@ class ApiController < ApplicationController
 
   def days_ago
     (params[:days] || 7).to_i.days.ago
+  end
+
+  def infer_resource_type(resource_id)
+    namespace = CloudwatchMetric.where(resource_id: resource_id).pick(:namespace)
+    case namespace
+    when "AWS/Lambda" then "lambda:function"
+    when "AWS/EC2" then "ec2:instance"
+    when "AWS/RDS" then "rds:db"
+    end
   end
 
   def severity_to_impact(severity)

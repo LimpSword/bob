@@ -43,6 +43,51 @@
         .agent-status.working .live-dot { background: #3b82f6; }
         @keyframes pulse { 0%,100%{opacity:1} 50%{opacity:.3} }
 
+        /* Thinking feed */
+        .thinking-section {
+            background: #1e293b; border: 1px solid #334155;
+            border-radius: 0.75rem; overflow: hidden;
+            display: flex; flex-direction: column;
+        }
+        .thinking-section.collapsed #thinking-feed { display: none; }
+        .thinking-header {
+            padding: 0.5rem 0.75rem; border-bottom: 1px solid #334155;
+            display: flex; align-items: center; justify-content: space-between;
+            font-size: 0.78rem; font-weight: 600; color: #818cf8;
+            cursor: pointer; user-select: none; flex-shrink: 0;
+        }
+        .thinking-header:hover { color: #a5b4fc; }
+        .thinking-header .thinking-status {
+            display: flex; align-items: center; gap: 0.4rem;
+        }
+        .thinking-header .thinking-dot {
+            width: 6px; height: 6px; border-radius: 50%;
+            background: #818cf8; animation: pulse 1.5s infinite;
+        }
+        .thinking-header .thinking-dot.idle {
+            background: #475569; animation: none;
+        }
+        .thinking-toggle { font-size: 0.7rem; color: #64748b; }
+        #thinking-feed {
+            max-height: 140px; overflow-y: auto; padding: 0.3rem 0.6rem;
+            scrollbar-width: thin; scrollbar-color: #334155 transparent;
+        }
+        .think-item {
+            display: flex; align-items: flex-start; gap: 0.5rem;
+            padding: 0.25rem 0; font-size: 0.75rem; line-height: 1.4;
+            animation: thinkFade 0.3s ease-out;
+        }
+        @keyframes thinkFade { from { opacity:0; transform:translateX(-6px); } to { opacity:1; transform:translateX(0); } }
+        .think-item .think-icon {
+            flex-shrink: 0; width: 16px; height: 16px; display: flex;
+            align-items: center; justify-content: center;
+            font-size: 0.65rem; margin-top: 1px;
+        }
+        .think-item .think-text { color: #94a3b8; }
+        .think-item.found .think-text { color: #6ee7b7; }
+        .think-item.start .think-text { color: #818cf8; font-weight: 600; }
+        .think-item .think-time { color: #475569; font-size: 0.65rem; margin-left: auto; flex-shrink: 0; }
+
         .main { flex: 1; display: flex; overflow: hidden; }
 
         /* Dashboard */
@@ -180,6 +225,8 @@
         .step { display: flex; align-items: center; gap: 0.4rem; padding: 0.25rem 0.5rem; color: #94a3b8; font-size: 0.78rem; }
         .step .dot { width: 5px; height: 5px; border-radius: 50%; background: #3b82f6; animation: pulse 1.5s infinite; }
         .step.done .dot { background: #10b981; animation: none; }
+        .step.found { color: #6ee7b7; }
+        .step.found .dot { background: #10b981; }
         #input-area { padding: 0.6rem 0.75rem; border-top: 1px solid #334155; display: flex; gap: 0.5rem; }
         #input-area input {
             flex: 1; padding: 0.5rem 0.75rem; border-radius: 0.5rem;
@@ -239,6 +286,18 @@
                     <div class="kpi-value" id="kpi-savings" style="color:#10b981">--</div>
                     <div class="kpi-sub">par mois</div>
                 </div>
+            </div>
+
+            <!-- AI thinking feed -->
+            <div class="thinking-section collapsed" id="thinking-section">
+                <div class="thinking-header" onclick="toggleThinking()">
+                    <div class="thinking-status">
+                        <span class="thinking-dot idle" id="thinking-dot"></span>
+                        <span id="thinking-label">Agent idle</span>
+                    </div>
+                    <span class="thinking-toggle" id="thinking-toggle">expand</span>
+                </div>
+                <div id="thinking-feed"></div>
             </div>
 
             <!-- Live alerts -->
@@ -491,6 +550,82 @@
         let alertCount = 0;
         let totalSavings = 0;
 
+        // --- Thinking feed ---
+        let thinkingExpanded = false;
+        const MAX_THINKING_ITEMS = 30;
+
+        function toggleThinking() {
+            thinkingExpanded = !thinkingExpanded;
+            const section = document.getElementById('thinking-section');
+            const toggle = document.getElementById('thinking-toggle');
+            if (thinkingExpanded) {
+                section.classList.remove('collapsed');
+                toggle.textContent = 'collapse';
+            } else {
+                section.classList.add('collapsed');
+                toggle.textContent = 'expand';
+            }
+        }
+
+        function setThinkingActive(active, label) {
+            const dot = document.getElementById('thinking-dot');
+            const lbl = document.getElementById('thinking-label');
+            const statusEl = document.getElementById('agent-status');
+            const statusText = document.getElementById('agent-status-text');
+            if (active) {
+                dot.classList.remove('idle');
+                lbl.textContent = label || 'Investigating...';
+                statusEl.className = 'agent-status working';
+                statusText.textContent = label || 'Agent working...';
+                // Auto-expand when activity starts
+                if (!thinkingExpanded) {
+                    thinkingExpanded = true;
+                    document.getElementById('thinking-section').classList.remove('collapsed');
+                    document.getElementById('thinking-toggle').textContent = 'collapse';
+                }
+            } else {
+                dot.classList.add('idle');
+                lbl.textContent = label || 'Agent idle';
+                statusEl.className = 'agent-status';
+                statusText.textContent = label || 'Agent active';
+            }
+        }
+
+        function addThinkingItem(action, content) {
+            const feed = document.getElementById('thinking-feed');
+            const item = document.createElement('div');
+
+            let iconHtml = '';
+            let cls = '';
+            if (action === 'start') {
+                iconHtml = '<span style="color:#818cf8">&#9654;</span>';
+                cls = 'start';
+            } else if (action === 'found') {
+                iconHtml = '<span style="color:#10b981">&#10003;</span>';
+                cls = 'found';
+            } else {
+                iconHtml = '<span style="color:#3b82f6">&#8943;</span>';
+                cls = '';
+            }
+
+            const now = new Date();
+            const timeStr = now.toLocaleTimeString([], {hour:'2-digit', minute:'2-digit', second:'2-digit'});
+
+            item.className = 'think-item ' + cls;
+            item.innerHTML = `
+                <span class="think-icon">${iconHtml}</span>
+                <span class="think-text">${content}</span>
+                <span class="think-time">${timeStr}</span>
+            `;
+
+            feed.appendChild(item);
+            // Prune old items
+            while (feed.children.length > MAX_THINKING_ITEMS) {
+                feed.removeChild(feed.firstChild);
+            }
+            feed.scrollTop = feed.scrollHeight;
+        }
+
         let currentEvtSource = null;
         function connectAlerts() {
             if (currentEvtSource) { currentEvtSource.close(); currentEvtSource = null; }
@@ -511,19 +646,24 @@
 
                 if (alert.type === 'heartbeat') return;
 
-                if (alert.type === 'status') {
-                    statusText.textContent = alert.content;
-                    statusEl.className = 'agent-status working';
+                if (alert.type === 'thinking') {
+                    const action = alert.action || 'investigating';
+                    addThinkingItem(action, alert.content);
+                    if (action === 'start') {
+                        setThinkingActive(true, alert.content);
+                    } else {
+                        setThinkingActive(true);
+                    }
                     return;
                 }
 
                 if (alert.type === 'cycle_complete') {
-                    statusText.textContent = 'Agent active - scan complete';
-                    statusEl.className = 'agent-status';
+                    setThinkingActive(false, 'Scan complete — next cycle in 3 min');
                     return;
                 }
 
                 if (alert.type === 'error') {
+                    addThinkingItem('found', 'Error: ' + (alert.content || 'unknown'));
                     console.warn('Agent error:', alert.content);
                     return;
                 }
@@ -535,6 +675,7 @@
 
             evtSource.onerror = () => {
                 statusText.textContent = 'Agent reconnecting...';
+                setThinkingActive(false, 'Reconnecting...');
                 evtSource.close();
                 currentEvtSource = null;
                 setTimeout(connectAlerts, 5000);
@@ -693,7 +834,19 @@
                         if(!line.startsWith('data: '))continue;
                         const p=line.slice(6);if(p==='[DONE]')continue;
                         try{const ev=JSON.parse(p);
-                            if(ev.type==='step'){if(lastStep)markStepDone(lastStep);lastStep=addStep(sc,ev.content);}
+                            if(ev.type==='step'){
+                                if(ev.found){
+                                    // Result finding — mark previous done, add as found
+                                    if(lastStep)markStepDone(lastStep);
+                                    const fs=addStep(sc,ev.content);
+                                    fs.classList.add('found');
+                                    markStepDone(fs);
+                                    lastStep=null;
+                                } else {
+                                    if(lastStep)markStepDone(lastStep);
+                                    lastStep=addStep(sc,ev.content);
+                                }
+                            }
                             else if(ev.type==='answer'){fullAnswer+=ev.content;}
                         }catch(e){}
                     }

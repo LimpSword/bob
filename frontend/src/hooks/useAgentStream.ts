@@ -1,25 +1,40 @@
 import { useState, useEffect, useRef, useCallback } from 'react';
-import type { AgentEvent, RecommendationFinding, ForecastFinding } from '../types';
+import type { AgentEvent, RecommendationFinding, ForecastFinding, ThinkingStep } from '../types';
 
 const MAX_EVENTS = 50;
+const MAX_THINKING = 30;
 const RECONNECT_BASE_MS = 1000;
 const RECONNECT_MAX_MS = 30000;
 
 export function useAgentStream() {
   const [events, setEvents] = useState<AgentEvent[]>([]);
+  const [thinkingSteps, setThinkingSteps] = useState<ThinkingStep[]>([]);
   const [activeStep, setActiveStep] = useState<string | null>(null);
   const [toolSteps, setToolSteps] = useState<string[]>([]);
   const [findingsCount, setFindingsCount] = useState({ anomalies: 0, forecasts: 0, recommendations: 0 });
   const [recommendations, setRecommendations] = useState<RecommendationFinding[]>([]);
   const [forecasts, setForecasts] = useState<ForecastFinding[]>([]);
   const [isConnected, setIsConnected] = useState(false);
+  const [isCycleActive, setIsCycleActive] = useState(false);
   const retryCount = useRef(0);
   const esRef = useRef<EventSource | null>(null);
   const eventIdCounter = useRef(0);
+  const thinkingIdCounter = useRef(0);
 
   const addEvent = useCallback((evt: AgentEvent) => {
     const withId = { ...evt, id: String(++eventIdCounter.current) };
     setEvents((prev) => [withId, ...prev].slice(0, MAX_EVENTS));
+  }, []);
+
+  const addThinkingStep = useCallback((action: ThinkingStep['action'], content: string) => {
+    const now = new Date();
+    const step: ThinkingStep = {
+      id: String(++thinkingIdCounter.current),
+      action,
+      content,
+      time: now.toLocaleTimeString([], { hour12: false, hour: '2-digit', minute: '2-digit', second: '2-digit' }),
+    };
+    setThinkingSteps((prev) => [...prev, step].slice(-MAX_THINKING));
   }, []);
 
   useEffect(() => {
@@ -46,12 +61,28 @@ export function useAgentStream() {
 
           switch (parsed.type) {
             case 'heartbeat':
-              return; // no-op
+              return;
 
+            case 'thinking': {
+              const action = parsed.action || 'investigating';
+              const content = parsed.content || '';
+              setIsCycleActive(true);
+              addThinkingStep(action, content);
+
+              // Also update activeStep + toolSteps for the pipeline bar
+              setActiveStep(content);
+              if (content) {
+                setToolSteps((prev) => [...prev, content].slice(-8));
+              }
+              break;
+            }
+
+            // Backward compat: handle old 'status' events the same way
             case 'status':
+              setIsCycleActive(true);
               setActiveStep(parsed.content || null);
-              // Track tool call steps (keep last 8 for display)
               if (parsed.content) {
+                addThinkingStep('investigating', parsed.content);
                 setToolSteps((prev) => [...prev, parsed.content!].slice(-8));
               }
               break;
@@ -80,15 +111,17 @@ export function useAgentStream() {
             case 'cycle_complete':
               setActiveStep(null);
               setToolSteps([]);
+              setIsCycleActive(false);
               setFindingsCount({ anomalies: 0, forecasts: 0, recommendations: 0 });
               break;
 
             case 'error':
               addEvent(parsed);
+              addThinkingStep('found', `Error: ${parsed.content || 'unknown'}`);
               break;
 
             default:
-              break; // ignore unknown types
+              break;
           }
         } catch {
           // ignore unparseable messages
@@ -99,6 +132,7 @@ export function useAgentStream() {
         if (!mounted) return;
         es.close();
         setIsConnected(false);
+        setIsCycleActive(false);
 
         const delay = Math.min(
           RECONNECT_BASE_MS * Math.pow(2, retryCount.current),
@@ -116,7 +150,7 @@ export function useAgentStream() {
       clearTimeout(reconnectTimer);
       esRef.current?.close();
     };
-  }, [addEvent]);
+  }, [addEvent, addThinkingStep]);
 
-  return { events, activeStep, toolSteps, findingsCount, recommendations, forecasts, isConnected };
+  return { events, thinkingSteps, activeStep, toolSteps, findingsCount, recommendations, forecasts, isConnected, isCycleActive };
 }

@@ -20,6 +20,7 @@ Rails.application.routes.draw do
     get "commits",   to: "api#commits"
     get "resource_tags", to: "api#resource_tags"
     get "anomalies", to: "api#anomalies"
+    get "resources", to: "api#resources"
     get "dashboard_summary", to: "api#dashboard_summary"
     get "metrics_summary", to: "api#metrics_summary"
   end

@@ -257,10 +257,12 @@ export default function Dashboard() {
                     <div className="h-full overflow-hidden">
                       <AIMonitorPanel
                         events={agentStream.events}
+                        thinkingSteps={agentStream.thinkingSteps}
                         activeStep={agentStream.activeStep}
                         toolSteps={agentStream.toolSteps}
                         findingsCount={agentStream.findingsCount}
                         isConnected={agentStream.isConnected}
+                        isCycleActive={agentStream.isCycleActive}
                       />
                     </div>
 

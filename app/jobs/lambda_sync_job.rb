@@ -15,6 +15,8 @@ class LambdaSyncJob < ApplicationJob
 
     sync_metrics(region)
     sync_logs(region)
+    sync_costs(region)
+    sync_resource_tags(region)
   end
 
   private
@@ -43,5 +45,17 @@ class LambdaSyncJob < ApplicationJob
       resource_id: FUNCTION_NAME,
       time_range: 1.hour
     )
+  end
+
+  def sync_costs(region)
+    CostIngestionService.new(region: region).ingest(granularity: "DAILY", days: 7)
+  rescue CostIngestionService::AwsError => e
+    Rails.logger.error("[LambdaSyncJob] Cost sync failed: #{e.message}")
+  end
+
+  def sync_resource_tags(region)
+    ResourceTagSyncService.new(region: region).sync
+  rescue ResourceTagSyncService::AwsError => e
+    Rails.logger.error("[LambdaSyncJob] Tag sync failed: #{e.message}")
   end
 end

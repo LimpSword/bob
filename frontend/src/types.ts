@@ -121,11 +121,19 @@ export interface RecommendationFinding {
 }
 
 export interface AgentEvent {
-  type: 'status' | 'anomaly' | 'forecast' | 'recommendation' | 'cycle_complete' | 'error' | 'heartbeat';
+  type: 'status' | 'thinking' | 'anomaly' | 'forecast' | 'recommendation' | 'cycle_complete' | 'error' | 'heartbeat';
   content?: string;
+  action?: 'start' | 'investigating' | 'found';
   data?: AnomalyFinding | ForecastFinding | RecommendationFinding;
   timestamp?: number;
   id?: string; // client-generated for React keys
+}
+
+export interface ThinkingStep {
+  id: string;
+  action: 'start' | 'investigating' | 'found';
+  content: string;
+  time: string;
 }
 
 export interface ChatStepEvent {

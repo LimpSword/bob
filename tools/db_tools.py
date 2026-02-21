@@ -46,6 +46,20 @@ def _sql_query(sql: str, params: tuple = ()) -> list[dict]:
 
 
 @tool
+def list_resources() -> str:
+    """List all monitored AWS resources with available metrics and analysis hints.
+
+    Returns:
+        JSON list of resources with resource_id, resource_type, metrics_available, cost_summary, and watch_for hints.
+    """
+    data = _api_get("resources", {})
+    if data is not None:
+        return json.dumps(data, default=str)
+    # Fallback: just list distinct resource_ids from cloudwatch_metrics
+    return json.dumps(_sql_query("SELECT DISTINCT resource_id FROM cloudwatch_metrics LIMIT 50"), default=str)
+
+
+@tool
 def query_cloud_metrics(service: str = "", time_range: str = "7d") -> str:
     """Query CloudWatch metrics.
 
