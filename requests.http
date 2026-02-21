@@ -47,6 +47,21 @@ Content-Type: application/json
   "resource_type_filters": ["lambda:function"]
 }
 
+### Create Pull Request
+POST {{host}}/github/pull_requests
+Content-Type: application/json
+
+{
+  "title": "Reduce EC2 auto-scaling max",
+  "body": "Limits max instances to 10 to reduce costs",
+  "file_changes": [
+    {
+      "path": "config/autoscaling.yml",
+      "content": "max_instances: 10"
+    }
+  ]
+}
+
 ### ---- GET Endpoints ----
 
 ### Get Costs
