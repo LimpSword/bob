@@ -14,7 +14,7 @@ class CreateCloudwatchMetrics < ActiveRecord::Migration[8.1]
       t.timestamps
     end
 
-    add_index :cloudwatch_metrics, [:timestamp, :resource_id]
-    add_index :cloudwatch_metrics, [:namespace, :metric_name, :timestamp]
+    add_index :cloudwatch_metrics, [ :timestamp, :resource_id ]
+    add_index :cloudwatch_metrics, [ :namespace, :metric_name, :timestamp ]
   end
 end

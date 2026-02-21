@@ -12,7 +12,7 @@ class CreateResourceTags < ActiveRecord::Migration[8.1]
       t.timestamps
     end
 
-    add_index :resource_tags, [:resource_id, :tag_key], unique: true
-    add_index :resource_tags, [:tag_key, :tag_value]
+    add_index :resource_tags, [ :resource_id, :tag_key ], unique: true
+    add_index :resource_tags, [ :tag_key, :tag_value ]
   end
 end

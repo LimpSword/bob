@@ -14,7 +14,7 @@ class CreateCostRecords < ActiveRecord::Migration[8.1]
       t.timestamps
     end
 
-    add_index :cost_records, [:period_start, :resource_id]
-    add_index :cost_records, [:service, :period_start]
+    add_index :cost_records, [ :period_start, :resource_id ]
+    add_index :cost_records, [ :service, :period_start ]
   end
 end
