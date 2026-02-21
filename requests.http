@@ -1,0 +1,47 @@
+### GitHub Sync
+POST {{host}}/github/sync
+Content-Type: application/json
+
+### Costs Sync (default: DAILY, 30 days)
+POST {{host}}/costs/sync
+Content-Type: application/json
+
+{
+  "granularity": "DAILY",
+  "days": 30
+}
+
+### CloudWatch Sync
+POST {{host}}/cloudwatch/sync
+Content-Type: application/json
+
+{
+  "namespace": "AWS/Lambda",
+  "metric_name": "Invocations",
+  "resource_id": "my-function",
+  "dimensions": {
+    "FunctionName": "my-function"
+  },
+  "stat": "Sum",
+  "period": 3600,
+  "granularity": "minute"
+}
+
+### Logs Sync
+POST {{host}}/logs/sync
+Content-Type: application/json
+
+{
+  "log_group": "/aws/lambda/my-function",
+  "resource_id": "my-function",
+  "filter_pattern": "ERROR",
+  "period": 3600
+}
+
+### Resource Tags Sync
+POST {{host}}/resource_tags/sync
+Content-Type: application/json
+
+{
+  "resource_type_filters": ["lambda:function"]
+}

@@ -6,6 +6,10 @@ Rails.application.routes.draw do
   get "up" => "rails/health#show", as: :rails_health_check
 
   post "github/sync", to: "github_sync#create"
+  post "costs/sync", to: "costs#create"
+  post "cloudwatch/sync", to: "cloudwatch#create"
+  post "logs/sync", to: "logs#create"
+  post "resource_tags/sync", to: "resource_tags#create"
 
   # Render dynamic PWA files from app/views/pwa/* (remember to link manifest in application.html.erb)
   # get "manifest" => "rails/pwa#manifest", as: :pwa_manifest
