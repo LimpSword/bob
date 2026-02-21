@@ -10,7 +10,7 @@
 #
 # It's strongly recommended that you check this file into your version control system.
 
-ActiveRecord::Schema[8.1].define(version: 2026_02_21_151657) do
+ActiveRecord::Schema[8.1].define(version: 2026_02_21_160925) do
   create_table "anomalies_detected", force: :cascade do |t|
     t.float "actual_value"
     t.string "anomaly_type"
@@ -45,6 +45,28 @@ ActiveRecord::Schema[8.1].define(version: 2026_02_21_151657) do
     t.float "value"
     t.index ["namespace", "metric_name", "timestamp"], name: "idx_on_namespace_metric_name_timestamp_e4f3f52e33"
     t.index ["timestamp", "resource_id"], name: "index_cloudwatch_metrics_on_timestamp_and_resource_id"
+  end
+
+  create_table "commits", force: :cascade do |t|
+    t.text "ai_summary"
+    t.datetime "analyzed_at"
+    t.string "author"
+    t.datetime "committed_at"
+    t.json "concerns"
+    t.datetime "created_at", null: false
+    t.json "files_changed"
+    t.text "full_diff"
+    t.json "key_snippets"
+    t.text "message"
+    t.string "repository"
+    t.integer "risk_score"
+    t.string "sha", null: false
+    t.json "tags"
+    t.datetime "updated_at", null: false
+    t.index ["committed_at"], name: "index_commits_on_committed_at"
+    t.index ["repository"], name: "index_commits_on_repository"
+    t.index ["risk_score"], name: "index_commits_on_risk_score"
+    t.index ["sha"], name: "index_commits_on_sha", unique: true
   end
 
   create_table "cost_records", force: :cascade do |t|
