@@ -12,7 +12,7 @@ class PullRequestsControllerTest < ActionDispatch::IntegrationTest
 
     begin
       post "/github/pull_requests",
-        params: { title: "Fix thing", body: "Details", file_changes: [{ path: "f.yml", content: "c" }] },
+        params: { title: "Fix thing", body: "Details", file_changes: [ { path: "f.yml", content: "c" } ] },
         as: :json
     ensure
       PullRequestService.define_singleton_method(:new, original_new)
@@ -27,7 +27,7 @@ class PullRequestsControllerTest < ActionDispatch::IntegrationTest
 
   test "POST github/pull_requests returns 422 when title is missing" do
     post "/github/pull_requests",
-      params: { file_changes: [{ path: "f.yml", content: "c" }] },
+      params: { file_changes: [ { path: "f.yml", content: "c" } ] },
       as: :json
 
     assert_response :unprocessable_entity
@@ -56,7 +56,7 @@ class PullRequestsControllerTest < ActionDispatch::IntegrationTest
 
     begin
       post "/github/pull_requests",
-        params: { title: "Fix", body: "b", file_changes: [{ path: "f.yml", content: "c" }] },
+        params: { title: "Fix", body: "b", file_changes: [ { path: "f.yml", content: "c" } ] },
         as: :json
     ensure
       PullRequestService.define_singleton_method(:new, original_new)

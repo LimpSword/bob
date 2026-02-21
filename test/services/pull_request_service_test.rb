@@ -36,7 +36,7 @@ class PullRequestServiceTest < ActiveSupport::TestCase
     result = svc.create(
       title: "Reduce EC2 costs",
       body: "Limits max instances",
-      file_changes: [{ path: "config/scaling.yml", content: "max: 10" }]
+      file_changes: [ { path: "config/scaling.yml", content: "max: 10" } ]
     )
 
     assert_equal 42, result[:pr_number]
@@ -57,7 +57,7 @@ class PullRequestServiceTest < ActiveSupport::TestCase
     svc.create(
       title: "Update config",
       body: "body",
-      file_changes: [{ path: "config.yml", content: "new content" }]
+      file_changes: [ { path: "config.yml", content: "new content" } ]
     )
 
     assert_equal 0, @created_contents.size
@@ -86,7 +86,7 @@ class PullRequestServiceTest < ActiveSupport::TestCase
 
     svc = PullRequestService.new(repo: "org/repo", client: error_client)
     assert_raises(PullRequestService::Error) do
-      svc.create(title: "Test", body: "body", file_changes: [{ path: "f.yml", content: "c" }])
+      svc.create(title: "Test", body: "body", file_changes: [ { path: "f.yml", content: "c" } ])
     end
   end
 end
