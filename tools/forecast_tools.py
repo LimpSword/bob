@@ -30,7 +30,7 @@ def _get_model(size: str = "tiny") -> ChronosPipeline:
 
 
 def _get_daily_costs(service: str = "", resource_id: str = "", days: int = 30) -> list[dict]:
-    conn = sqlite3.connect(DB_PATH)
+    conn = sqlite3.connect(f"file:{DB_PATH}?mode=ro", uri=True)
     conn.row_factory = sqlite3.Row
     conditions = [f"period_start >= datetime('now', '-{days} days')"]
     params = []

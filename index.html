@@ -305,10 +305,13 @@
         let alertCount = 0;
         let totalSavings = 0;
 
+        let currentEvtSource = null;
         function connectAlerts() {
+            if (currentEvtSource) { currentEvtSource.close(); currentEvtSource = null; }
             const statusEl = document.getElementById('agent-status');
             const statusText = document.getElementById('agent-status-text');
             const evtSource = new EventSource('/stream/alerts');
+            currentEvtSource = evtSource;
 
             evtSource.onopen = () => {
                 statusText.textContent = 'Agent active';
@@ -346,7 +349,9 @@
 
             evtSource.onerror = () => {
                 statusText.textContent = 'Agent reconnecting...';
-                setTimeout(() => { evtSource.close(); connectAlerts(); }, 5000);
+                evtSource.close();
+                currentEvtSource = null;
+                setTimeout(connectAlerts, 5000);
             };
         }
 
@@ -468,7 +473,11 @@
                 .replace(/`(.*?)`/g,'<code>$1</code>')
                 .replace(/^### (.*$)/gm,'<h3>$1</h3>')
                 .replace(/^## (.*$)/gm,'<h2>$1</h2>')
-                .replace(/^# (.*$)/gm,'<h1>$1</h1>');
+                .replace(/^# (.*$)/gm,'<h1>$1</h1>')
+                .replace(/\[([^\]]+)\]\((https?:\/\/[^)]+)\)/g,'<a href="$2" target="_blank" style="color:#38bdf8">$1</a>')
+                .replace(/^[-*] (.+)$/gm,'<li>$1</li>')
+                .replace(/(<li>.*<\/li>\n?)+/g,'<ul style="margin:0.3rem 0;padding-left:1.2rem">$&</ul>')
+                .replace(/^\d+\. (.+)$/gm,'<li>$1</li>');
         }
 
         function ask(text) { msgInput.value = text; send(); }

@@ -14,7 +14,7 @@ DB_PATH = os.getenv("DB_PATH", "./storage/development.sqlite3")
 
 
 def _sql_query(sql: str, params: tuple = ()) -> list[dict]:
-    conn = sqlite3.connect(DB_PATH)
+    conn = sqlite3.connect(f"file:{DB_PATH}?mode=ro", uri=True)
     conn.row_factory = sqlite3.Row
     rows = conn.execute(sql, params).fetchall()
     result = [dict(r) for r in rows]
