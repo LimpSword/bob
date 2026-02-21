@@ -1,0 +1,53 @@
+"""Investigation sub-agent — correlates anomalies with code changes and logs."""
+
+from langchain_core.tools import tool
+from langgraph.prebuilt import create_react_agent
+
+from llm import get_llm
+from tools.db_tools import query_logs, query_github_activity, run_custom_query
+
+SYSTEM_PROMPT = """You are a Cloud Cost Investigator. Your job is to find the root cause of cost anomalies.
+
+You have access to a SQLite database with these tables:
+- log_events: application logs (severity, message, resource_id, event_timestamp)
+- commits: GitHub commits with AI analysis (sha, author, message, committed_at, risk_score, ai_summary, concerns, files_changed)
+- anomalies_detected: detected anomalies (resource_id, detected_at, description)
+- resource_tags: resource metadata (resource_id, tag_key, tag_value, resource_type)
+
+Your investigation process:
+1. Query logs around the anomaly time window for errors/warnings
+2. Check GitHub commits near the anomaly date for risky changes
+3. Look for correlations: did a deploy precede the spike?
+4. Check resource tags to understand what team/env is affected
+5. Build a timeline: commit → deploy → spike → errors
+
+Always respond in the same language as the user's query.
+Be specific: cite commit SHAs, authors, timestamps, and error messages."""
+
+_agent = None
+
+
+def _get_agent():
+    global _agent
+    if _agent is None:
+        _agent = create_react_agent(
+            get_llm(),
+            tools=[query_logs, query_github_activity, run_custom_query],
+            prompt=SYSTEM_PROMPT,
+        )
+    return _agent
+
+
+@tool
+def investigate_anomaly(query: str) -> str:
+    """Investigate the root cause of a cloud cost anomaly.
+
+    Args:
+        query: Description of the anomaly to investigate, including resource IDs and time range.
+
+    Returns:
+        Root cause analysis with timeline and evidence.
+    """
+    agent = _get_agent()
+    result = agent.invoke({"messages": [("user", query)]})
+    return result["messages"][-1].content
