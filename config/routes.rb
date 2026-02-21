@@ -16,9 +16,12 @@ Rails.application.routes.draw do
     get "costs",     to: "api#costs"
     get "metrics",   to: "api#metrics"
     get "logs",      to: "api#logs"
+    get "logs/recent", to: "api#logs_recent"
     get "commits",   to: "api#commits"
     get "resource_tags", to: "api#resource_tags"
     get "anomalies", to: "api#anomalies"
+    get "dashboard_summary", to: "api#dashboard_summary"
+    get "metrics_summary", to: "api#metrics_summary"
   end
 
   # Render dynamic PWA files from app/views/pwa/* (remember to link manifest in application.html.erb)

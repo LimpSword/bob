@@ -2,3 +2,11 @@ production:
   github_sync:
     class: GithubSyncJob
     schedule: every hour
+  lambda_sync:
+    class: LambdaSyncJob
+    schedule: every 5 minutes
+
+development:
+  lambda_sync:
+    class: LambdaSyncJob
+    schedule: every 5 minutes

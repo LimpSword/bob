@@ -1,14 +1,56 @@
-import React from 'react';
+import React, { useState, useEffect } from 'react';
 import { Zap, ArrowRight, ShieldCheck, Clock } from 'lucide-react';
-import { recommendations } from '../data/mockData';
 import { cn } from '../lib/utils';
+import { fetchDashboardSummary } from '../api';
+import type { Recommendation, RecommendationFinding } from '../types';
 
-export function Recommendations() {
+interface RecommendationsProps {
+  data?: Recommendation[];
+  liveRecommendations?: RecommendationFinding[];
+}
+
+export function Recommendations({ data, liveRecommendations }: RecommendationsProps) {
+  const [recommendations, setRecommendations] = useState<Recommendation[]>(data || []);
+
+  useEffect(() => {
+    if (data) {
+      setRecommendations(data);
+      return;
+    }
+    fetchDashboardSummary()
+      .then((summary) => setRecommendations(summary.recommendations))
+      .catch((err) => console.error('Failed to fetch recommendations:', err));
+  }, [data]);
+
+  // Merge live recommendations from the agent stream
+  useEffect(() => {
+    if (!liveRecommendations || liveRecommendations.length === 0) return;
+    setRecommendations((prev) => {
+      const liveAsRecs: Recommendation[] = liveRecommendations.map((lr, i) => ({
+        id: `live-${i}-${lr.title}`,
+        title: lr.title,
+        description: lr.reason
+          ? `${lr.action}\n\nWhy: ${lr.reason}`
+          : lr.action,
+        impact: lr.priority === 'high' ? 'High' : lr.priority === 'medium' ? 'Medium' : 'Low',
+        savings: lr.savings_usd,
+        service: 'Agent',
+      }));
+      // Deduplicate by title
+      const existingTitles = new Set(prev.map((r) => r.title));
+      const newOnes = liveAsRecs.filter((r) => !existingTitles.has(r.title));
+      return [...newOnes, ...prev];
+    });
+  }, [liveRecommendations]);
+
   return (
     <div className="space-y-4">
+      {recommendations.length === 0 && (
+        <p className="text-zinc-500 text-sm text-center py-8">No recommendations available.</p>
+      )}
       {recommendations.map((rec) => (
-        <div 
-          key={rec.id} 
+        <div
+          key={rec.id}
           className="glass-card glass-card-hover rounded-xl p-4 group cursor-pointer"
         >
           <div className="flex items-start justify-between mb-2">
@@ -20,8 +62,8 @@ export function Recommendations() {
             </div>
             <span className={cn(
               "text-[10px] font-bold px-2 py-0.5 rounded-full uppercase tracking-wider",
-              rec.impact === 'High' ? "bg-red-400/10 text-red-400" : 
-              rec.impact === 'Medium' ? "bg-amber-400/10 text-amber-400" : 
+              rec.impact === 'High' ? "bg-red-400/10 text-red-400" :
+              rec.impact === 'Medium' ? "bg-amber-400/10 text-amber-400" :
               "bg-blue-400/10 text-blue-400"
             )}>
               {rec.impact} Impact

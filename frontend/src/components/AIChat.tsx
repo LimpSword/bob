@@ -1,64 +1,68 @@
 import React, { useState, useRef, useEffect } from 'react';
 import { Send, Bot, User, Sparkles, Loader2, Zap, MessageSquare } from 'lucide-react';
-import { GoogleGenAI } from "@google/genai";
 import ReactMarkdown from 'react-markdown';
 import { cn } from '../lib/utils';
-import { recommendations } from '../data/mockData';
+import { useChatStream } from '../hooks/useChatStream';
+import type { ChatMessage } from '../hooks/useChatStream';
+import { fetchDashboardSummary } from '../api';
+import type { Recommendation } from '../types';
 
-interface Message {
-  role: 'user' | 'assistant';
-  content: string;
+let Plot: React.ComponentType<any> | null = null;
+try {
+  // Dynamically import Plotly only if available
+  Plot = require('react-plotly.js').default;
+} catch {
+  // react-plotly.js not installed — chart rendering disabled
+}
+
+function PlotlyChart({ chartData }: { chartData: unknown }) {
+  if (!Plot || !chartData || typeof chartData !== 'object') return null;
+
+  const { data, layout } = chartData as { data?: unknown[]; layout?: Record<string, unknown> };
+  if (!data) return null;
+
+  return (
+    <div className="my-3 rounded-xl overflow-hidden border border-white/[0.05] bg-white/[0.02]">
+      <Plot
+        data={data}
+        layout={{
+          ...layout,
+          paper_bgcolor: 'transparent',
+          plot_bgcolor: 'transparent',
+          font: { color: '#a1a1aa', size: 11 },
+          margin: { t: 30, r: 20, b: 40, l: 50 },
+          autosize: true,
+        }}
+        config={{ displayModeBar: false, responsive: true }}
+        style={{ width: '100%', height: 280 }}
+      />
+    </div>
+  );
 }
 
 export function AIChat() {
-  const [messages, setMessages] = useState<Message[]>([
-    { 
-      role: 'assistant', 
-      content: "Hello! I'm Bob, your AI assistant. I've analyzed your multi-cloud infrastructure and found several optimization opportunities. How can I help you save costs today?" 
-    }
-  ]);
+  const { messages, sendMessage, isStreaming, currentStep, cancelStream } = useChatStream();
   const [input, setInput] = useState('');
-  const [isLoading, setIsLoading] = useState(false);
+  const [recommendations, setRecommendations] = useState<Recommendation[]>([]);
   const scrollRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    fetchDashboardSummary()
+      .then((summary) => setRecommendations(summary.recommendations))
+      .catch((err) => console.error('Failed to fetch recommendations for chat:', err));
+  }, []);
 
   useEffect(() => {
     if (scrollRef.current) {
       scrollRef.current.scrollTop = scrollRef.current.scrollHeight;
     }
-  }, [messages]);
+  }, [messages, currentStep]);
 
-  const handleSend = async () => {
-    if (!input.trim() || isLoading) return;
-
-    const userMessage = input.trim();
+  const handleSend = () => {
+    if (!input.trim() || isStreaming) return;
+    const text = input.trim();
     setInput('');
-    setMessages(prev => [...prev, { role: 'user', content: userMessage }]);
-    setIsLoading(true);
-
-    try {
-      const ai = new GoogleGenAI({ apiKey: process.env.GEMINI_API_KEY });
-      const chat = ai.chats.create({
-        model: "gemini-3-flash-preview",
-        config: {
-          systemInstruction: `You are Bob, an expert cloud cost optimization assistant. 
-          You have access to the following current recommendations for the user:
-          ${JSON.stringify(recommendations)}
-          
-          Your goal is to help users understand their cloud spend, explain recommendations, and provide actionable advice for AWS, Azure, and GCP.
-          Keep responses concise, professional, and data-driven. Use markdown for formatting.`,
-        },
-      });
-
-      const response = await chat.sendMessage({ message: userMessage });
-      const aiContent = response.text || "I'm sorry, I couldn't process that request.";
-      
-      setMessages(prev => [...prev, { role: 'assistant', content: aiContent }]);
-    } catch (error) {
-      console.error('Gemini Error:', error);
-      setMessages(prev => [...prev, { role: 'assistant', content: "I encountered an error connecting to my brain. Please try again in a moment." }]);
-    } finally {
-      setIsLoading(false);
-    }
+    sendMessage(text);
   };
 
   return (
@@ -88,13 +92,13 @@ export function AIChat() {
       </div>
 
       {/* Messages Area */}
-      <div 
+      <div
         ref={scrollRef}
         className="flex-1 overflow-y-auto p-6 space-y-6 custom-scrollbar bg-gradient-to-b from-transparent to-indigo-500/[0.02]"
       >
-        {messages.map((msg, i) => (
-          <div 
-            key={i} 
+        {messages.map((msg: ChatMessage, i: number) => (
+          <div
+            key={i}
             className={cn(
               "flex gap-4 max-w-[85%]",
               msg.role === 'user' ? "ml-auto flex-row-reverse" : ""
@@ -102,44 +106,54 @@ export function AIChat() {
           >
             <div className={cn(
               "w-8 h-8 rounded-lg flex-shrink-0 flex items-center justify-center border",
-              msg.role === 'assistant' 
-                ? "bg-indigo-500/10 border-indigo-500/20 text-indigo-400" 
+              msg.role === 'assistant'
+                ? "bg-indigo-500/10 border-indigo-500/20 text-indigo-400"
                 : "bg-zinc-800 border-white/10 text-zinc-400"
             )}>
               {msg.role === 'assistant' ? <Bot className="w-4 h-4" /> : <User className="w-4 h-4" />}
             </div>
             <div className={cn(
               "p-4 rounded-2xl text-sm leading-relaxed",
-              msg.role === 'assistant' 
-                ? "bg-white/[0.03] border border-white/[0.05] text-zinc-300" 
+              msg.role === 'assistant'
+                ? "bg-white/[0.03] border border-white/[0.05] text-zinc-300"
                 : "bg-indigo-600 text-white shadow-lg shadow-indigo-600/20"
             )}>
               <div className="markdown-body prose prose-invert prose-sm max-w-none">
-                <ReactMarkdown>
-                  {msg.content}
-                </ReactMarkdown>
+                <ReactMarkdown>{msg.content}</ReactMarkdown>
               </div>
+              {msg.chartData && <PlotlyChart chartData={msg.chartData} />}
             </div>
           </div>
         ))}
-        {isLoading && (
+
+        {/* Streaming indicator */}
+        {isStreaming && (
           <div className="flex gap-4 max-w-[85%]">
             <div className="w-8 h-8 rounded-lg bg-indigo-500/10 border border-indigo-500/20 text-indigo-400 flex items-center justify-center">
               <Loader2 className="w-4 h-4 animate-spin" />
             </div>
-            <div className="p-4 rounded-2xl bg-white/[0.03] border border-white/[0.05] flex items-center gap-2">
-              <span className="text-xs text-zinc-500 font-medium italic">AI is thinking...</span>
+            <div className="p-4 rounded-2xl bg-white/[0.03] border border-white/[0.05] flex flex-col gap-1.5">
+              <span className="text-xs text-zinc-500 font-medium italic">
+                {currentStep || 'Agent is thinking...'}
+              </span>
+              {currentStep && (
+                <div className="flex items-center gap-1.5">
+                  <div className="w-1 h-1 bg-indigo-400 rounded-full animate-pulse" />
+                  <div className="w-1 h-1 bg-indigo-400 rounded-full animate-pulse" style={{ animationDelay: '150ms' }} />
+                  <div className="w-1 h-1 bg-indigo-400 rounded-full animate-pulse" style={{ animationDelay: '300ms' }} />
+                </div>
+              )}
             </div>
           </div>
         )}
 
         {/* Quick Suggestions */}
-        {messages.length === 1 && (
+        {messages.length === 1 && recommendations.length > 0 && (
           <div className="pt-4 space-y-3">
             <p className="text-[10px] text-zinc-600 font-bold uppercase tracking-[0.2em] mb-2">Suggested Actions</p>
             <div className="grid grid-cols-1 gap-2">
               {recommendations.slice(0, 2).map((rec) => (
-                <button 
+                <button
                   key={rec.id}
                   onClick={() => setInput(`Tell me more about the ${rec.title} recommendation.`)}
                   className="flex items-center gap-3 p-3 rounded-xl bg-white/[0.02] border border-white/[0.05] hover:bg-white/[0.05] hover:border-indigo-500/30 transition-all text-left group"
@@ -161,7 +175,7 @@ export function AIChat() {
       {/* Input Area */}
       <div className="p-4 bg-white/[0.02] border-t border-white/[0.08]">
         <div className="relative flex items-center gap-2">
-          <input 
+          <input
             type="text"
             value={input}
             onChange={(e) => setInput(e.target.value)}
@@ -169,21 +183,23 @@ export function AIChat() {
             placeholder="Ask AI about your cloud costs..."
             className="flex-1 bg-white/[0.05] border border-white/[0.1] rounded-xl py-3 px-4 text-sm focus:outline-none focus:border-indigo-500/50 transition-all placeholder:text-zinc-600 pr-12"
           />
-          <button 
-            onClick={handleSend}
-            disabled={!input.trim() || isLoading}
+          <button
+            onClick={isStreaming ? cancelStream : handleSend}
+            disabled={!isStreaming && (!input.trim())}
             className={cn(
               "absolute right-1.5 p-2 rounded-lg transition-all",
-              input.trim() && !isLoading 
-                ? "bg-indigo-500 text-white shadow-lg shadow-indigo-500/20 hover:bg-indigo-600" 
-                : "text-zinc-600 cursor-not-allowed"
+              isStreaming
+                ? "bg-red-500 text-white shadow-lg shadow-red-500/20 hover:bg-red-600"
+                : input.trim()
+                  ? "bg-indigo-500 text-white shadow-lg shadow-indigo-500/20 hover:bg-indigo-600"
+                  : "text-zinc-600 cursor-not-allowed"
             )}
           >
             <Send className="w-4 h-4" />
           </button>
         </div>
         <p className="mt-2 text-[9px] text-center text-zinc-600 font-medium">
-          Powered by Bob AI Engine • Data updated 5m ago
+          Powered by Bob AI Engine
         </p>
       </div>
     </div>

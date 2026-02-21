@@ -3,7 +3,8 @@ import { LucideIcon } from 'lucide-react';
 import { AreaChart, Area, ResponsiveContainer, YAxis, XAxis, CartesianGrid } from 'recharts';
 import { cn } from '../lib/utils';
 
-interface ResourceCardProps {
+export interface ResourceCardProps {
+  key?: React.Key;
   title: string;
   subtitle: string;
   value: string;
