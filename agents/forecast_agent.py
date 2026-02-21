@@ -6,6 +6,7 @@ from langgraph.prebuilt import create_react_agent
 from llm import get_llm
 from tools.forecast_tools import forecast_costs, compare_forecasts
 from tools.db_tools import query_costs, run_custom_query
+from tools.chart_tools import generate_chart
 
 SYSTEM_PROMPT = """You are a Cloud Cost Forecasting Specialist. You predict future cloud costs using AI time series models (Amazon Chronos).
 
@@ -27,6 +28,7 @@ When presenting results:
 - Highlight if the trend is upward and by how much
 - Mention confidence intervals — wider spread = more uncertainty
 - Compare to historical averages
+- IMPORTANT: After getting forecast results, call generate_chart with chart_type='forecast' and pass the forecast JSON in the title parameter to visualize the prediction
 
 Always respond in the same language as the user's query."""
 
@@ -38,7 +40,7 @@ def _get_agent():
     if _agent is None:
         _agent = create_react_agent(
             get_llm(),
-            tools=[forecast_costs, compare_forecasts, query_costs, run_custom_query],
+            tools=[forecast_costs, compare_forecasts, query_costs, run_custom_query, generate_chart],
             prompt=SYSTEM_PROMPT,
         )
     return _agent
