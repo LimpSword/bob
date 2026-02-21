@@ -248,38 +248,11 @@ export default function Dashboard() {
                       {/* Filter Bar */}
                       <div className="flex items-center gap-6">
                         <div className="flex items-center gap-3">
-<<<<<<< HEAD
-                          <label className="text-[10px] font-bold text-zinc-600 uppercase tracking-wider whitespace-nowrap">Team</label>
-                          <div className="relative group">
-                            <select
-                              value={selectedTeam}
-                              onChange={(e) => setSelectedTeam(e.target.value)}
-                              className="min-w-32 bg-white/[0.03] border border-white/[0.08] rounded-xl py-1.5 px-3 text-xs text-zinc-300 appearance-none focus:outline-none focus:border-indigo-500/50 transition-all cursor-pointer group-hover:bg-white/[0.05]"
-                            >
-                              {teams.map(team => <option key={team} value={team}>{team}</option>)}
-                            </select>
-                            <ChevronDown className="absolute right-3 top-1/2 -translate-y-1/2 w-3 h-3 text-zinc-600 pointer-events-none group-hover:text-zinc-400 transition-colors" />
-                          </div>
-                        </div>
-
-                        <div className="flex items-center gap-3">
-                          <label className="text-[10px] font-bold text-zinc-600 uppercase tracking-wider whitespace-nowrap">Service Type</label>
-                          <div className="relative group">
-                            <select
-                              value={selectedService}
-                              onChange={(e) => setSelectedService(e.target.value)}
-                              className="min-w-32 bg-white/[0.03] border border-white/[0.1] rounded-xl py-1.5 px-3 text-xs text-zinc-300 appearance-none focus:outline-none focus:border-indigo-500/50 transition-all cursor-pointer group-hover:bg-white/[0.05]"
-                            >
-                              {services.map(service => <option key={service} value={service}>{service}</option>)}
-                            </select>
-                            <ChevronDown className="absolute right-3 top-1/2 -translate-y-1/2 w-3 h-3 text-zinc-600 pointer-events-none group-hover:text-zinc-400 transition-colors" />
-                          </div>
-=======
                           <label className="text-[10px] font-bold text-zinc-500 uppercase tracking-wider whitespace-nowrap">Team</label>
                           <CustomSelect
                             value={selectedTeam}
                             onChange={setSelectedTeam}
-                            options={TEAMS}
+                            options={teams}
                           />
                         </div>
 
@@ -288,9 +261,8 @@ export default function Dashboard() {
                           <CustomSelect
                             value={selectedService}
                             onChange={setSelectedService}
-                            options={SERVICES}
+                            options={services}
                           />
->>>>>>> b7e70e9 (frontend2)
                         </div>
                       </div>
                     </div>
@@ -314,37 +286,17 @@ export default function Dashboard() {
                     ))}
                   </div>
 
-<<<<<<< HEAD
-                  {/* Main Content Grid - 50/50 Split */}
-                  <div className="grid grid-cols-1 lg:grid-cols-2 gap-8 min-h-[700px] mb-8">
-                    {/* Left Column - AI Monitor */}
-                    <div className="h-full overflow-hidden">
-                      <AIMonitorPanel
-                        events={agentStream.events}
-                        thinkingSteps={agentStream.thinkingSteps}
-                        activeStep={agentStream.activeStep}
-                        toolSteps={agentStream.toolSteps}
-                        findingsCount={agentStream.findingsCount}
-                        isConnected={agentStream.isConnected}
-                        isCycleActive={agentStream.isCycleActive}
-                      />
-                    </div>
-
-                    {/* Right Column - AI Assistant */}
-                    <div className="h-full overflow-hidden">
-                      <AIChat />
-                    </div>
-=======
                   {/* AI Monitor Panel - Full Width */}
-                  <div className="h-[500px] mb-8">
+                  <div className="min-h-[700px] mb-8">
                     <AIMonitorPanel
                       events={agentStream.events}
+                      thinkingSteps={agentStream.thinkingSteps}
                       activeStep={agentStream.activeStep}
                       toolSteps={agentStream.toolSteps}
                       findingsCount={agentStream.findingsCount}
                       isConnected={agentStream.isConnected}
+                      isCycleActive={agentStream.isCycleActive}
                     />
->>>>>>> b7e70e9 (frontend2)
                   </div>
                 </>
               ) : (
