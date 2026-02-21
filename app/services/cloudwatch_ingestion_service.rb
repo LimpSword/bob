@@ -33,16 +33,24 @@ class CloudwatchIngestionService
     records = []
 
     response.datapoints.each do |dp|
+      # Key on (namespace, metric_name, timestamp, granularity, stat) — no resource_id
+      # so aggregate and per-resource syncs don't create duplicates.
       record = CloudwatchMetric.find_or_initialize_by(
         namespace: namespace,
         metric_name: metric_name,
-        resource_id: resource_id,
         stat: stat,
         timestamp: dp.timestamp,
         granularity: granularity
       )
 
+      # Prefer the more specific resource_id (skip aggregate if specific exists)
+      if record.persisted? && record.resource_id != "all" && resource_id == "all"
+        records << record
+        next
+      end
+
       record.assign_attributes(
+        resource_id: resource_id,
         value: dp.send(stat.downcase.to_sym),
         unit: dp.unit,
         dimensions: dimensions

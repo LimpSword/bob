@@ -8,11 +8,13 @@ class ApiController < ApplicationController
     render json: records.order(period_start: :desc).limit(200)
   end
 
-  # GET /api/metrics?namespace=EC2&metric_name=CPUUtilization&days=7
+  # GET /api/metrics?namespace=EC2&metric_name=CPUUtilization&days=7&resource_id=xxx&exclude_resource=all
   def metrics
     records = CloudwatchMetric.where("timestamp >= ?", days_ago)
     records = records.by_namespace("AWS/#{params[:namespace]}") if params[:namespace].present?
     records = records.by_metric(params[:metric_name]) if params[:metric_name].present?
+    records = records.where(resource_id: params[:resource_id]) if params[:resource_id].present?
+    records = records.where.not(resource_id: params[:exclude_resource]) if params[:exclude_resource].present?
     render json: records.order(timestamp: :desc).limit(200)
   end
 

@@ -188,3 +188,100 @@ def run_custom_query(sql: str) -> str:
         return json.dumps(_sql_query(cleaned), default=str)
     except Exception as e:
         return json.dumps({"error": str(e)})
+
+
+@tool
+def query_resource_tags(resource_id: str = "", tag_key: str = "") -> str:
+    """Query resource tags (team, environment, cost center, etc.).
+
+    Args:
+        resource_id: Filter by resource ID (partial match). Empty = all.
+        tag_key: Filter by tag key (e.g. 'Environment', 'Team'). Empty = all.
+
+    Returns:
+        JSON list of resource tag records.
+    """
+    api_params = {}
+    if resource_id:
+        api_params["resource_id"] = resource_id
+    if tag_key:
+        api_params["tag_key"] = tag_key
+    data = _api_get("resource_tags", api_params)
+    if data is not None:
+        return json.dumps(data, default=str)
+
+    conditions = ["1=1"]
+    params = []
+    if resource_id:
+        conditions.append("resource_id LIKE ?")
+        params.append(f"%{resource_id}%")
+    if tag_key:
+        conditions.append("tag_key = ?")
+        params.append(tag_key)
+    sql = f"SELECT * FROM resource_tags WHERE {' AND '.join(conditions)} ORDER BY last_synced_at DESC LIMIT 200"
+    return json.dumps(_sql_query(sql, tuple(params)), default=str)
+
+
+@tool
+def query_anomalies(status: str = "", severity: str = "", time_range: str = "7d") -> str:
+    """Query detected anomalies.
+
+    Args:
+        status: Filter by status ('open' or 'resolved'). Empty = all.
+        severity: Filter by severity ('critical', 'high', 'medium', 'low'). Empty = all.
+        time_range: How far back to look. Examples: '1d', '7d', '30d'.
+
+    Returns:
+        JSON list of anomaly records.
+    """
+    days = _parse_time_range(time_range)
+    api_params = {"days": days}
+    if status:
+        api_params["status"] = status
+    if severity:
+        api_params["severity"] = severity
+    data = _api_get("anomalies", api_params)
+    if data is not None:
+        return json.dumps(data, default=str)
+
+    conditions = [f"detected_at >= datetime('now', '-{days} days')"]
+    params = []
+    if status:
+        if status.lower() == "open":
+            conditions.append("resolved_at IS NULL")
+        elif status.lower() == "resolved":
+            conditions.append("resolved_at IS NOT NULL")
+    if severity:
+        conditions.append("severity = ?")
+        params.append(severity.lower())
+    sql = f"SELECT * FROM anomalies_detected WHERE {' AND '.join(conditions)} ORDER BY detected_at DESC LIMIT 200"
+    return json.dumps(_sql_query(sql, tuple(params)), default=str)
+
+
+@tool
+def create_pull_request(title: str, body: str = "", file_changes: str = "[]") -> str:
+    """Create a GitHub pull request with file changes via the Rails backend.
+
+    Args:
+        title: PR title.
+        body: PR description/body.
+        file_changes: JSON string of file changes, e.g. '[{"path": "config/autoscaling.yml", "content": "..."}]'.
+
+    Returns:
+        JSON response with PR URL, or error.
+    """
+    try:
+        changes = json.loads(file_changes) if isinstance(file_changes, str) else file_changes
+    except json.JSONDecodeError:
+        return json.dumps({"error": "file_changes must be valid JSON"})
+
+    try:
+        resp = httpx.post(
+            f"{RAILS_URL}/github/pull_requests",
+            json={"title": title, "body": body, "file_changes": changes},
+            timeout=15,
+        )
+        resp.raise_for_status()
+        return json.dumps(resp.json(), default=str)
+    except (httpx.ConnectError, httpx.HTTPError) as e:
+        return json.dumps({"error": f"Failed to create PR: {str(e)}"})

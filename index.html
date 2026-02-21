@@ -108,6 +108,25 @@
         .alert-item.entering { animation: slideIn 0.3s ease-out; }
         @keyframes slideIn { from { opacity:0; transform:translateY(-10px); } to { opacity:1; transform:translateY(0); } }
 
+        .time-toolbar {
+            display: flex; align-items: center; gap: 0.5rem;
+            background: #1e293b; border: 1px solid #334155;
+            border-radius: 0.75rem; padding: 0.4rem 0.75rem;
+        }
+        .time-toolbar label { font-size: 0.75rem; color: #94a3b8; margin-right: 0.25rem; }
+        .time-btn {
+            padding: 0.25rem 0.6rem; border-radius: 0.4rem; border: 1px solid #475569;
+            background: transparent; color: #94a3b8; cursor: pointer; font-size: 0.72rem;
+        }
+        .time-btn:hover { border-color: #3b82f6; color: #e2e8f0; }
+        .time-btn.active { background: #3b82f6; color: white; border-color: #3b82f6; }
+        .sync-btn {
+            margin-left: auto; padding: 0.25rem 0.6rem; border-radius: 0.4rem;
+            border: 1px solid #475569; background: transparent; color: #94a3b8;
+            cursor: pointer; font-size: 0.72rem; display: flex; align-items: center; gap: 0.3rem;
+        }
+        .sync-btn:hover { border-color: #10b981; color: #10b981; }
+        .sync-btn.syncing { color: #3b82f6; border-color: #3b82f6; pointer-events: none; }
         .charts-row {
             display: grid; grid-template-columns: 1fr 1fr;
             gap: 0.75rem; flex: 1; min-height: 0;
@@ -231,6 +250,16 @@
                 <div id="alerts-feed"></div>
             </div>
 
+            <div class="time-toolbar" id="time-toolbar">
+                <label>Range:</label>
+                <button class="time-btn" data-days="1">1d</button>
+                <button class="time-btn" data-days="3">3d</button>
+                <button class="time-btn active" data-days="7">7d</button>
+                <button class="time-btn" data-days="14">14d</button>
+                <button class="time-btn" data-days="30">30d</button>
+                <button class="sync-btn" id="sync-btn" onclick="resyncData()">Resync</button>
+            </div>
+
             <div class="charts-row">
                 <div class="chart-card" id="dash-chart-costs"></div>
                 <div class="chart-card" id="dash-chart-services"></div>
@@ -273,32 +302,189 @@
         });
         document.addEventListener('mouseup', () => { isResizing = false; document.body.style.cursor = ''; });
 
-        // --- Dashboard static charts ---
-        function loadStaticDashboard() {
-            const now = new Date();
-            const days = [];
-            for (let i = 13; i >= 0; i--) {
-                const d = new Date(now); d.setDate(d.getDate()-i);
-                days.push(d.toISOString().split('T')[0]);
+        // --- Dashboard: live data from API with Grafana-like controls ---
+        const plotCfg = {responsive: true, displayModeBar: true, displaylogo: false,
+            modeBarButtonsToRemove: ['lasso2d','select2d','autoScale2d']};
+        const darkLayout = {template:'plotly_dark',paper_bgcolor:'#1e293b',plot_bgcolor:'#0f172a',
+            font:{color:'#e2e8f0',size:10},margin:{t:35,r:10,b:40,l:50},
+            xaxis:{rangeslider:{visible:false},type:'date',gridcolor:'#1e293b',
+                rangeselector:{buttons:[
+                    {count:6,label:'6h',step:'hour',stepmode:'backward'},
+                    {count:1,label:'1d',step:'day',stepmode:'backward'},
+                    {count:3,label:'3d',step:'day',stepmode:'backward'},
+                    {step:'all',label:'All'}
+                ],bgcolor:'#334155',activecolor:'#3b82f6',font:{color:'#e2e8f0',size:9}}},
+            yaxis:{gridcolor:'#1e293b'}};
+        const SERVICE_COLORS = ['#3b82f6','#ef4444','#10b981','#f59e0b','#8b5cf6','#ec4899','#06b6d4','#a3e635'];
+        let selectedDays = 7;
+
+        async function fetchJson(url) {
+            const res = await fetch(url);
+            if (!res.ok) throw new Error(res.statusText);
+            const data = await res.json();
+            if (data.error) throw new Error(data.error);
+            return data;
+        }
+
+        function showNoData(elementId, title) {
+            const el = document.getElementById(elementId);
+            if (el) el.innerHTML = `<div style="display:flex;align-items:center;justify-content:center;height:100%;color:#64748b;font-size:0.85rem">${title}: No data</div>`;
+        }
+
+        /** Deduplicate and sort time series points, merging values at same timestamp. */
+        function prepareTimeSeries(points) {
+            if (!points.length) return {x:[], y:[]};
+            // Group by timestamp (round to minute)
+            const byTs = {};
+            points.forEach(p => {
+                const key = new Date(Math.round(p.t / 60000) * 60000).toISOString();
+                byTs[key] = (byTs[key] || 0) + p.v;
+            });
+            const sorted = Object.entries(byTs).sort((a,b) => a[0].localeCompare(b[0]));
+            return {x: sorted.map(e => e[0]), y: sorted.map(e => e[1])};
+        }
+
+        // --- Time range toolbar ---
+        document.getElementById('time-toolbar').addEventListener('click', (e) => {
+            if (!e.target.classList.contains('time-btn')) return;
+            document.querySelectorAll('.time-btn').forEach(b => b.classList.remove('active'));
+            e.target.classList.add('active');
+            selectedDays = parseInt(e.target.dataset.days);
+            loadDashboard();
+        });
+
+        async function resyncData() {
+            const btn = document.getElementById('sync-btn');
+            btn.classList.add('syncing');
+            btn.textContent = 'Syncing...';
+            try {
+                await Promise.allSettled([
+                    fetch('/sync/cloudwatch/sync', {method:'POST', headers:{'Content-Type':'application/json'},
+                        body: JSON.stringify({namespace:'AWS/Lambda',metric_name:'Invocations',
+                            resource_id:'image-processor',dimensions:{'FunctionName':'image-processor'},stat:'Sum',time_range:86400*selectedDays,granularity:'minute'})}),
+                    fetch('/sync/costs/sync', {method:'POST', headers:{'Content-Type':'application/json'},
+                        body: JSON.stringify({granularity:'DAILY',days:selectedDays})}),
+                ]);
+                await loadDashboard();
+            } catch(e) { console.error('Resync failed:', e); }
+            btn.classList.remove('syncing');
+            btn.textContent = 'Resync';
+        }
+
+        async function loadDashboard() {
+            const days = selectedDays;
+
+            // --- KPI cards & cost-by-service chart ---
+            try {
+                const costs = await fetchJson(`/api/costs?days=${days}`);
+                const totalCents = costs.reduce((s, r) => s + (r.amount_cents || 0), 0);
+                document.getElementById('kpi-total').textContent = '$' + (totalCents / 100).toLocaleString(undefined, {maximumFractionDigits: 0});
+                document.getElementById('kpi-trend').innerHTML = `<span style="color:#64748b">${days}j window</span>`;
+
+                // Top service
+                const bySvc = {};
+                costs.forEach(r => { bySvc[r.service] = (bySvc[r.service] || 0) + (r.amount_cents || 0); });
+                const svcEntries = Object.entries(bySvc).sort((a, b) => b[1] - a[1]);
+                if (svcEntries.length) {
+                    document.getElementById('kpi-top-svc').textContent = svcEntries[0][0];
+                    document.getElementById('kpi-top-svc-cost').textContent = '$' + (svcEntries[0][1] / 100).toLocaleString(undefined, {maximumFractionDigits: 0});
+                } else {
+                    document.getElementById('kpi-top-svc').textContent = '--';
+                    document.getElementById('kpi-top-svc-cost').textContent = '';
+                }
+
+                // Cost by service bar chart (no time axis, no rangeslider)
+                const barLayout = {...darkLayout, title: `Cout par service (${days}j)`,
+                    xaxis:{gridcolor:'#1e293b'}, yaxis:{gridcolor:'#1e293b'}};
+                if (svcEntries.length) {
+                    Plotly.react('dash-chart-services', [{
+                        x: svcEntries.map(e => e[0]),
+                        y: svcEntries.map(e => e[1] / 100),
+                        type: 'bar',
+                        marker: {color: svcEntries.map((_, i) => SERVICE_COLORS[i % SERVICE_COLORS.length])}
+                    }], barLayout, plotCfg);
+                } else { showNoData('dash-chart-services', 'Cout par service'); }
+            } catch(e) {
+                document.getElementById('kpi-total').textContent = '--';
+                document.getElementById('kpi-top-svc').textContent = '--';
+                showNoData('dash-chart-services', 'Cout par service');
             }
-            const costs = [820,790,810,850,830,800,1890,1920,860,840,820,1650,870,830];
-            const plotCfg = {responsive:true};
-            const darkLayout = {template:'plotly_dark',paper_bgcolor:'#1e293b',plot_bgcolor:'#0f172a',font:{color:'#e2e8f0',size:10},margin:{t:35,r:10,b:30,l:50}};
 
-            Plotly.react('dash-chart-costs',[{x:days,y:costs,type:'scatter',mode:'lines+markers',line:{color:'#3b82f6'},fill:'tozeroy',fillcolor:'rgba(59,130,246,0.1)'}],{...darkLayout,title:'Couts journaliers (USD)'},plotCfg);
-            Plotly.react('dash-chart-services',[{x:['ec2','rds','ecs','elasticache','lambda','cloudfront','s3'],y:[6300,4500,3100,2100,1800,840,560],type:'bar',marker:{color:['#3b82f6','#ef4444','#10b981','#f59e0b','#8b5cf6','#ec4899','#06b6d4']}}],{...darkLayout,title:'Cout par service (7j)'},plotCfg);
-            Plotly.react('dash-chart-anomalies',[{x:['EC2 spike','Lambda surge'],y:[304,3233],type:'bar',marker:{color:['#f59e0b','#ef4444']}}],{...darkLayout,title:'Anomalies - Deviation %'},plotCfg);
+            // --- Daily costs chart with gap-filling ---
+            try {
+                const costs = await fetchJson(`/api/costs?days=${days}`);
+                const byDay = {};
+                costs.forEach(r => {
+                    const day = (r.period_start || '').split('T')[0];
+                    if (day) byDay[day] = (byDay[day] || 0) + (r.amount_cents || 0);
+                });
+                // Fill every day in the range
+                const allDays = [];
+                const now = new Date();
+                for (let i = days - 1; i >= 0; i--) {
+                    const d = new Date(now); d.setDate(d.getDate() - i);
+                    allDays.push(d.toISOString().split('T')[0]);
+                }
+                const xs = allDays;
+                const ys = allDays.map(d => (byDay[d] || 0) / 100);
 
-            const hours=[],cpu=[];
-            for(let i=72;i>=0;i--){const d=new Date(now);d.setHours(d.getHours()-i);hours.push(d.toISOString());cpu.push(i>=48?85+Math.random()*14:25+Math.random()*20);}
-            Plotly.react('dash-chart-metrics',[{x:hours,y:cpu,type:'scatter',mode:'lines',line:{color:'#f59e0b'},fill:'tozeroy',fillcolor:'rgba(245,158,11,0.1)'}],{...darkLayout,title:'EC2 CPU % (i-0a1b2c3d4e5f)'},plotCfg);
+                if (xs.length) {
+                    Plotly.react('dash-chart-costs', [{
+                        x: xs, y: ys, type: 'scatter', mode: 'lines+markers',
+                        line: {color: '#3b82f6'}, fill: 'tozeroy', fillcolor: 'rgba(59,130,246,0.1)',
+                        connectgaps: false
+                    }], {...darkLayout, title: 'Couts journaliers (USD)'}, plotCfg);
+                } else { showNoData('dash-chart-costs', 'Couts journaliers'); }
+            } catch(e) {
+                showNoData('dash-chart-costs', 'Couts journaliers');
+            }
 
-            document.getElementById('kpi-total').textContent='$'+costs.reduce((a,b)=>a+b,0).toLocaleString();
-            document.getElementById('kpi-trend').innerHTML='<span class="kpi-up">+23% vs sem. prec.</span>';
-            document.getElementById('kpi-anomalies').textContent='0';
-            document.getElementById('kpi-anomalies-sub').textContent='en attente...';
-            document.getElementById('kpi-top-svc').textContent='EC2';
-            document.getElementById('kpi-top-svc-cost').textContent='$6,300';
+            // --- Anomalies ---
+            try {
+                const anomalies = await fetchJson('/api/anomalies');
+                const all = Array.isArray(anomalies) ? anomalies : [];
+                const open = all.filter(a => a.status === 'open');
+                document.getElementById('kpi-anomalies').textContent = open.length;
+                document.getElementById('kpi-anomalies-sub').textContent = open.length
+                    ? 'dernier: ' + ((open[0].detected_at || '').split('T')[0] || '?') : 'aucune';
+
+                if (all.length) {
+                    const barLayout = {...darkLayout, title: 'Anomalies - Deviation %',
+                        xaxis:{gridcolor:'#1e293b'}, yaxis:{gridcolor:'#1e293b'}};
+                    Plotly.react('dash-chart-anomalies', [{
+                        x: all.map(a => (a.title || a.resource_id || '?').substring(0, 30)),
+                        y: all.map(a => a.deviation_pct || 0),
+                        type: 'bar',
+                        marker: {color: all.map(a => a.severity === 'critical' ? '#ef4444' : a.severity === 'high' ? '#f59e0b' : '#3b82f6')}
+                    }], barLayout, plotCfg);
+                } else { showNoData('dash-chart-anomalies', 'Anomalies'); }
+            } catch(e) {
+                document.getElementById('kpi-anomalies').textContent = '--';
+                document.getElementById('kpi-anomalies-sub').textContent = '';
+                showNoData('dash-chart-anomalies', 'Anomalies');
+            }
+
+            // --- Lambda invocations chart ---
+            try {
+                const metrics = await fetchJson(`/api/metrics?days=${days}&namespace=Lambda&metric_name=Invocations&exclude_resource=all`);
+                const pts = Array.isArray(metrics) ? metrics : [];
+                if (pts.length) {
+                    const parsed = pts.map(p => ({t: new Date(p.timestamp).getTime(), v: p.value || 0}));
+                    const series = prepareTimeSeries(parsed);
+                    // Use markers+lines for sparse data, lines only for dense
+                    const mode = series.x.length < 50 ? 'lines+markers' : 'lines';
+
+                    Plotly.react('dash-chart-metrics', [{
+                        x: series.x, y: series.y,
+                        type: 'scatter', mode: mode,
+                        line: {color: '#8b5cf6', width: 1.5},
+                        marker: {color: '#8b5cf6', size: 5},
+                        fill: 'tozeroy', fillcolor: 'rgba(139,92,246,0.1)'
+                    }], {...darkLayout, title: 'Lambda Invocations'}, plotCfg);
+                } else { showNoData('dash-chart-metrics', 'Lambda Metrics'); }
+            } catch(e) {
+                showNoData('dash-chart-metrics', 'Lambda Metrics');
+            }
         }
 
         // --- Live alerts SSE ---
@@ -523,7 +709,7 @@
         }
 
         // --- Init ---
-        loadStaticDashboard();
+        loadDashboard();
         connectAlerts();
     </script>
 </body>
