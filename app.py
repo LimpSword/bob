@@ -530,7 +530,6 @@ def _describe_tool_call(tc: dict) -> str:
         sql = args.get("sql", args.get("query", ""))
         if sql:
             sql_lower = sql.lower()
-            # Try to extract table name from SQL
             table_match = re.search(r'\bfrom\s+(\w+)', sql_lower)
             table = table_match.group(1) if table_match else None
             table_labels = {
@@ -628,7 +627,6 @@ def _summarize_tool_result(tool_name: str, content: str, max_len: int = 200) -> 
     if tool_name == "run_custom_query" and isinstance(data, list):
         if not data:
             return "Query returned no results"
-        # Infer record type from field names
         sample = data[0] if isinstance(data[0], dict) else {}
         fields = set(sample.keys())
         if "amount_cents" in fields or "cost" in fields or "amount" in fields:
@@ -663,7 +661,6 @@ def _summarize_tool_result(tool_name: str, content: str, max_len: int = 200) -> 
     if tool_name == "create_pull_request" and isinstance(data, dict):
         url = data.get("html_url", data.get("url", ""))
         title = data.get("title", "")
-        # Truncate long titles for the feed
         if title and len(title) > 60:
             title = title[:57] + "..."
         if url and title:
@@ -728,7 +725,6 @@ def _stream_alerts():
     while True:
         alert_event.wait(timeout=30)
         with alert_lock:
-            # If queue was pruned, clamp last_idx to avoid missing/replaying
             if last_idx > len(alert_queue):
                 last_idx = len(alert_queue)
             new_alerts = alert_queue[last_idx:]
