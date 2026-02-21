@@ -6,8 +6,8 @@ class LogIngestionService
     @client = client
   end
 
-  def ingest(log_group:, resource_id: nil, filter_pattern: nil, period: 1.hour)
-    start_time = ((Time.current - period).to_f * 1000).to_i
+  def ingest(log_group:, resource_id: nil, filter_pattern: nil, time_range: 24.hours)
+    start_time = ((Time.current - time_range).to_f * 1000).to_i
     end_time = (Time.current.to_f * 1000).to_i
 
     params = {

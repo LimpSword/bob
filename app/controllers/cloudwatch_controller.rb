@@ -8,7 +8,7 @@ class CloudwatchController < ApplicationController
     resource_id = params.fetch("resource_id")
     dimensions = params.fetch("dimensions")
     stat = params["stat"] || "Average"
-    period = params["period"] || 1.hour
+    time_range = params["time_range"] || 24.hours
     granularity = params["granularity"] || "minute"
 
     records = CloudwatchIngestionService.new.ingest(
@@ -17,7 +17,7 @@ class CloudwatchController < ApplicationController
       resource_id: resource_id,
       dimensions: dimensions,
       stat: stat,
-      period: period,
+      time_range: time_range,
       granularity: granularity
     )
 

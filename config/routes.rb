@@ -16,6 +16,7 @@ Rails.application.routes.draw do
     get "metrics",   to: "api#metrics"
     get "logs",      to: "api#logs"
     get "commits",   to: "api#commits"
+    get "resource_tags", to: "api#resource_tags"
     get "anomalies", to: "api#anomalies"
   end
 

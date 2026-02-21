@@ -31,6 +31,14 @@ class ApiController < ApplicationController
     render json: records.order(committed_at: :desc).limit(50).map(&:compact_view)
   end
 
+  # GET /api/resource_tags?resource_id=xxx&tag_key=Environment
+  def resource_tags
+    records = ResourceTag.all
+    records = records.for_resource(params[:resource_id]) if params[:resource_id].present?
+    records = records.by_tag(params[:tag_key], params[:tag_value]) if params[:tag_key].present?
+    render json: records.limit(200)
+  end
+
   # GET /api/anomalies?status=open&severity=critical
   def anomalies
     records = AnomalyDetected.recent
