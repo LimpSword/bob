@@ -9,9 +9,8 @@ from contextlib import asynccontextmanager
 
 import httpx
 from fastapi import FastAPI
-from fastapi.responses import HTMLResponse, StreamingResponse
+from fastapi.responses import StreamingResponse
 from pydantic import BaseModel
-from pathlib import Path
 
 from agents.orchestrator import get_graph
 from agents.anomaly_agent import _get_agent as _get_anomaly_agent
@@ -485,11 +484,6 @@ def _stream_alerts():
         if not new_alerts:
             yield f"data: {json.dumps({'type': 'heartbeat'})}\n\n"
         alert_event.clear()
-
-
-@app.get("/", response_class=HTMLResponse)
-async def index():
-    return Path("index.html").read_text()
 
 
 @app.post("/chat")
