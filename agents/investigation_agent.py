@@ -4,7 +4,7 @@ from langchain_core.tools import tool
 from langgraph.prebuilt import create_react_agent
 
 from llm import get_llm
-from tools.db_tools import query_logs, query_github_activity, run_custom_query
+from tools.db_tools import query_costs, query_cloud_metrics, query_logs, query_github_activity, query_resource_tags, run_custom_query
 
 SYSTEM_PROMPT = """You are a Cloud Cost Investigator. Your job is to find the root cause of cost anomalies.
 
@@ -14,12 +14,21 @@ You have access to a SQLite database with these tables:
 - anomalies_detected: detected anomalies (resource_id, detected_at, description)
 - resource_tags: resource metadata (resource_id, tag_key, tag_value, resource_type)
 
+Your tools:
+- query_costs: query cost records to see spending around anomaly timeframe
+- query_cloud_metrics: query CloudWatch metrics for correlated signals
+- query_logs: query application logs for errors/warnings
+- query_github_activity: query GitHub commits for risky changes
+- query_resource_tags: query resource tags to understand team/env/cost-center ownership
+- run_custom_query: run arbitrary read-only SQL
+
 Your investigation process:
-1. Query logs around the anomaly time window for errors/warnings
-2. Check GitHub commits near the anomaly date for risky changes
-3. Look for correlations: did a deploy precede the spike?
-4. Check resource tags to understand what team/env is affected
-5. Build a timeline: commit → deploy → spike → errors
+1. Use query_costs and query_cloud_metrics to see data around the anomaly timeframe
+2. Query logs around the anomaly time window for errors/warnings
+3. Check GitHub commits near the anomaly date for risky changes
+4. Look for correlations: did a deploy precede the spike?
+5. Use query_resource_tags to understand what team/env is affected
+6. Build a timeline: commit → deploy → spike → errors
 
 Always respond in the same language as the user's query.
 Be specific: cite commit SHAs, authors, timestamps, and error messages."""
@@ -32,7 +41,7 @@ def _get_agent():
     if _agent is None:
         _agent = create_react_agent(
             get_llm(),
-            tools=[query_logs, query_github_activity, run_custom_query],
+            tools=[query_costs, query_cloud_metrics, query_logs, query_github_activity, query_resource_tags, run_custom_query],
             prompt=SYSTEM_PROMPT,
         )
     return _agent
