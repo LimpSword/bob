@@ -14,7 +14,9 @@ class CommitAnalysisService
       messages: [ { role: "user", content: prompt } ]
     )
 
-    result = JSON.parse(response.content.first.text)
+    text = response.content.first.text
+    text = text.gsub(/\A```json\s*\n?/, "").gsub(/\n?```\s*\z/, "")
+    result = JSON.parse(text)
 
     commit.update!(
       ai_summary: result["summary"],
