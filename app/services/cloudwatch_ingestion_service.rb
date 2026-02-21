@@ -6,10 +6,17 @@ class CloudwatchIngestionService
     @client = client
   end
 
-  def ingest(namespace:, metric_name:, resource_id:, dimensions:, stat: "Average", period: 1.hour, granularity: "minute")
+  GRANULARITY_SECONDS = {
+    "minute" => 60,
+    "five_minutes" => 300,
+    "hour" => 3600,
+    "day" => 86400
+  }.freeze
+
+  def ingest(namespace:, metric_name:, resource_id:, dimensions:, stat: "Average", time_range: 24.hours, granularity: "minute")
     end_time = Time.current
-    start_time = end_time - period
-    period_seconds = [ (period / 60).to_i * 60, 60 ].max
+    start_time = end_time - time_range
+    period_seconds = GRANULARITY_SECONDS.fetch(granularity, 60)
 
     dims = dimensions.map { |k, v| { name: k, value: v } }
 

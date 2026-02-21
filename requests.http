@@ -24,7 +24,7 @@ Content-Type: application/json
     "FunctionName": "image-processor"
   },
   "stat": "Sum",
-  "period": 3600,
+  "time_range": 86400,
   "granularity": "minute"
 }
 
@@ -33,10 +33,10 @@ POST {{host}}/logs/sync
 Content-Type: application/json
 
 {
-  "log_group": "/aws/lambda/my-function",
-  "resource_id": "my-function",
+  "log_group": "/aws/lambda/image-processor",
+  "resource_id": "image-processor",
   "filter_pattern": "ERROR",
-  "period": 3600
+  "time_range": 86400
 }
 
 ### Resource Tags Sync
@@ -46,3 +46,23 @@ Content-Type: application/json
 {
   "resource_type_filters": ["lambda:function"]
 }
+
+### ---- GET Endpoints ----
+
+### Get Costs
+GET {{host}}/api/costs?days=7
+
+### Get Metrics
+GET {{host}}/api/metrics?namespace=Lambda&metric_name=Invocations&days=7
+
+### Get Logs
+GET {{host}}/api/logs?resource_id=image-processor&severity=ERROR&days=7
+
+### Get Commits
+GET {{host}}/api/commits?days=7
+
+### Get Resource Tags
+GET {{host}}/api/resource_tags?resource_id=image-processor
+
+### Get Anomalies
+GET {{host}}/api/anomalies?status=open
