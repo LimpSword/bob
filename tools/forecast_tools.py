@@ -24,7 +24,6 @@ def _get_model(size: str = "tiny") -> ChronosPipeline:
         model_name = f"amazon/chronos-t5-{size}"
         _models[size] = ChronosPipeline.from_pretrained(
             model_name,
-            device_map="cpu",
             dtype=torch.float32,
         )
     return _models[size]

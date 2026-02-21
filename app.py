@@ -1,4 +1,10 @@
-"""FastAPI app — serves the chat UI and agent endpoints."""
+"""FastAPI app — serves the chat UI, agent endpoints, and background analysis."""
+
+import json
+import time
+import threading
+import queue
+from contextlib import asynccontextmanager
 
 from fastapi import FastAPI
 from fastapi.responses import HTMLResponse, StreamingResponse
@@ -7,16 +13,177 @@ from pathlib import Path
 
 from agents.orchestrator import get_graph
 
-app = FastAPI(title="Bill or Bob — Cloud Cost Intelligence")
+# --- Alert queue: background agent pushes, SSE clients consume ---
+alert_queue: list[dict] = []
+alert_lock = threading.Lock()
+alert_event = threading.Event()
+
+ANALYSIS_INTERVAL = 180  # seconds between analysis cycles
+
+ANALYSIS_PROMPTS = [
+    {
+        "id": "anomaly_scan",
+        "prompt": (
+            "Scan all cloud costs and metrics for the last 7 days. "
+            "Detect any anomalies (cost spikes, unusual metrics). "
+            "For each anomaly found, give: title, severity (critical/high/medium/low), "
+            "resource_id, a short description, and deviation percentage. "
+            "Respond ONLY with a JSON array of anomalies. No markdown, no explanation. "
+            "Example: [{\"title\":\"...\",\"severity\":\"high\",\"resource_id\":\"...\",\"description\":\"...\",\"deviation_pct\":123}]"
+        ),
+        "alert_type": "anomaly",
+    },
+    {
+        "id": "forecast_scan",
+        "prompt": (
+            "Forecast costs for ec2 and lambda for the next 7 days. "
+            "For each service, give: service name, trend direction (up/down/stable), "
+            "trend percentage, and predicted total in dollars. "
+            "Respond ONLY with a JSON array. No markdown. "
+            "Example: [{\"service\":\"ec2\",\"trend\":\"up\",\"trend_pct\":15.2,\"predicted_total_usd\":1234}]"
+        ),
+        "alert_type": "forecast",
+    },
+    {
+        "id": "recommendation_scan",
+        "prompt": (
+            "Based on current cloud data, propose the top 3 cost optimization recommendations. "
+            "For each: title, priority (critical/high/medium), estimated monthly savings in USD, "
+            "and a short action description. "
+            "Respond ONLY with a JSON array. No markdown. "
+            "Example: [{\"title\":\"...\",\"priority\":\"high\",\"savings_usd\":500,\"action\":\"...\"}]"
+        ),
+        "alert_type": "recommendation",
+    },
+]
+
+
+def _push_alert(alert: dict):
+    with alert_lock:
+        alert_queue.append(alert)
+    alert_event.set()
+
+
+def _background_analyst():
+    """Runs in a background thread — cycles through analysis prompts."""
+    time.sleep(3)  # let the app start
+    graph = get_graph()
+
+    while True:
+        for task in ANALYSIS_PROMPTS:
+            try:
+                _push_alert({
+                    "type": "status",
+                    "content": f"Analysing: {task['id'].replace('_', ' ')}...",
+                })
+
+                result = graph.invoke({"messages": [("user", task["prompt"])]})
+                content = result["messages"][-1].content
+
+                # Try to parse JSON from the agent response
+                try:
+                    # Strip markdown code fences if present
+                    cleaned = content.strip()
+                    if cleaned.startswith("```"):
+                        cleaned = cleaned.split("\n", 1)[1]
+                        cleaned = cleaned.rsplit("```", 1)[0]
+                    items = json.loads(cleaned)
+                    if isinstance(items, list):
+                        for item in items:
+                            _push_alert({
+                                "type": task["alert_type"],
+                                "data": item,
+                                "timestamp": time.time(),
+                            })
+                    else:
+                        _push_alert({
+                            "type": task["alert_type"],
+                            "data": items,
+                            "timestamp": time.time(),
+                        })
+                except json.JSONDecodeError:
+                    # Agent didn't return clean JSON, send as raw text
+                    _push_alert({
+                        "type": task["alert_type"],
+                        "data": {"description": content[:500]},
+                        "timestamp": time.time(),
+                    })
+
+            except Exception as e:
+                _push_alert({
+                    "type": "error",
+                    "content": f"Analysis error ({task['id']}): {str(e)[:200]}",
+                })
+
+            time.sleep(2)  # small pause between tasks
+
+        _push_alert({"type": "cycle_complete", "timestamp": time.time()})
+        time.sleep(ANALYSIS_INTERVAL)
+
+
+# --- App lifecycle ---
+@asynccontextmanager
+async def lifespan(app: FastAPI):
+    t = threading.Thread(target=_background_analyst, daemon=True)
+    t.start()
+    yield
+
+
+app = FastAPI(title="Bill or Bob — Cloud Cost Intelligence", lifespan=lifespan)
 
 
 class ChatRequest(BaseModel):
     message: str
 
 
-class InvestigateRequest(BaseModel):
-    resource_id: str
-    time_range: str = "7d"
+TOOL_LABELS = {
+    "detect_anomalies": "Detecting anomalies...",
+    "investigate_anomaly": "Investigating root cause...",
+    "propose_solutions": "Generating solutions...",
+    "forecast_cloud_costs": "Forecasting costs with Chronos AI...",
+    "query_costs": "Querying cost data...",
+    "query_cloud_metrics": "Querying CloudWatch metrics...",
+    "query_logs": "Scanning logs...",
+    "query_github_activity": "Checking GitHub activity...",
+    "run_custom_query": "Running database query...",
+    "forecast_costs": "Running Chronos time series model...",
+    "compare_forecasts": "Comparing forecast models...",
+    "generate_chart": "Generating chart...",
+}
+
+
+def _stream_agent(message: str):
+    graph = get_graph()
+    for event in graph.stream(
+        {"messages": [("user", message)]},
+        stream_mode="updates",
+    ):
+        for node_name, node_data in event.items():
+            messages = node_data.get("messages", [])
+            for msg in messages:
+                if hasattr(msg, "tool_calls") and msg.tool_calls:
+                    for tc in msg.tool_calls:
+                        tool_name = tc.get("name", "")
+                        label = TOOL_LABELS.get(tool_name, f"Using {tool_name}...")
+                        yield f"data: {json.dumps({'type': 'step', 'content': label})}\n\n"
+                if msg.type == "ai" and not getattr(msg, "tool_calls", None) and msg.content:
+                    yield f"data: {json.dumps({'type': 'answer', 'content': msg.content})}\n\n"
+    yield "data: [DONE]\n\n"
+
+
+def _stream_alerts():
+    """SSE stream that pushes background analysis alerts to clients."""
+    last_idx = 0
+    while True:
+        alert_event.wait(timeout=30)
+        with alert_lock:
+            new_alerts = alert_queue[last_idx:]
+            last_idx = len(alert_queue)
+        for alert in new_alerts:
+            yield f"data: {json.dumps(alert, default=str)}\n\n"
+        if not new_alerts:
+            yield f"data: {json.dumps({'type': 'heartbeat'})}\n\n"
+        alert_event.clear()
 
 
 @app.get("/", response_class=HTMLResponse)
@@ -26,20 +193,15 @@ async def index():
 
 @app.post("/chat")
 async def chat(req: ChatRequest):
-    graph = get_graph()
-    result = graph.invoke({"messages": [("user", req.message)]})
-    response = result["messages"][-1].content
-    return {"response": response}
-
-
-@app.post("/investigate")
-async def investigate(req: InvestigateRequest):
-    graph = get_graph()
-    prompt = (
-        f"Investigate the cost anomaly for resource {req.resource_id} "
-        f"over the last {req.time_range}. "
-        f"Detect anomalies, find root cause, and propose solutions."
+    return StreamingResponse(
+        _stream_agent(req.message),
+        media_type="text/event-stream",
     )
-    result = graph.invoke({"messages": [("user", prompt)]})
-    response = result["messages"][-1].content
-    return {"response": response}
+
+
+@app.get("/stream/alerts")
+async def stream_alerts():
+    return StreamingResponse(
+        _stream_alerts(),
+        media_type="text/event-stream",
+    )

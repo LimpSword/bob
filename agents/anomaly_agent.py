@@ -5,6 +5,7 @@ from langgraph.prebuilt import create_react_agent
 
 from llm import get_llm
 from tools.db_tools import query_cloud_metrics, query_costs, run_custom_query
+from tools.chart_tools import generate_chart
 
 SYSTEM_PROMPT = """You are a Cloud Cost Anomaly Detector. Your job is to analyze cloud costs and metrics to find anomalies.
 
@@ -19,9 +20,11 @@ Your process:
 3. Check metrics for correlated anomalies (CPU, memory, invocations)
 4. Query the anomalies_detected table for known issues
 5. Summarize findings with severity levels
+6. Use generate_chart to visualize anomalies and cost trends when relevant
 
 Always respond in the same language as the user's query.
-Be precise with numbers and percentages. Mention specific resource IDs and dates."""
+Be precise with numbers and percentages. Mention specific resource IDs and dates.
+When you show charts, include the raw chart output in your response — the frontend will render it."""
 
 _agent = None
 
@@ -31,7 +34,7 @@ def _get_agent():
     if _agent is None:
         _agent = create_react_agent(
             get_llm(),
-            tools=[query_cloud_metrics, query_costs, run_custom_query],
+            tools=[query_cloud_metrics, query_costs, run_custom_query, generate_chart],
             prompt=SYSTEM_PROMPT,
         )
     return _agent
