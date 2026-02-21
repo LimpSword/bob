@@ -2,6 +2,7 @@
 
 import json
 import time
+import logging
 import threading
 from contextlib import asynccontextmanager
 
@@ -11,6 +12,9 @@ from pydantic import BaseModel
 from pathlib import Path
 
 from agents.orchestrator import get_graph
+
+logging.basicConfig(level=logging.INFO)
+logger = logging.getLogger("bill-or-bob")
 
 # --- Alert queue: background agent pushes, SSE clients consume ---
 MAX_ALERTS = 500
@@ -68,19 +72,26 @@ def _push_alert(alert: dict):
 
 def _background_analyst():
     """Runs in a background thread — cycles through analysis prompts."""
+    logger.info("[AGENT] Background analyst starting in 3s...")
     time.sleep(3)  # let the app start
+    logger.info("[AGENT] Initializing graph...")
     graph = get_graph()
+    logger.info("[AGENT] Graph ready. Starting analysis loop.")
 
     while True:
         for task in ANALYSIS_PROMPTS:
             try:
+                logger.info(f"[AGENT] Starting task: {task['id']}")
                 _push_alert({
                     "type": "status",
                     "content": f"Analysing: {task['id'].replace('_', ' ')}...",
                 })
 
+                start = time.time()
                 result = graph.invoke({"messages": [("user", task["prompt"])]})
+                elapsed = time.time() - start
                 content = result["messages"][-1].content
+                logger.info(f"[AGENT] Task {task['id']} done in {elapsed:.1f}s — response length: {len(content)}")
 
                 # Try to parse JSON from the agent response
                 try:
@@ -112,6 +123,7 @@ def _background_analyst():
                     })
 
             except Exception as e:
+                logger.error(f"[AGENT] Task {task['id']} FAILED: {e}")
                 _push_alert({
                     "type": "error",
                     "content": f"Analysis error ({task['id']}): {str(e)[:200]}",
@@ -119,6 +131,7 @@ def _background_analyst():
 
             time.sleep(2)  # small pause between tasks
 
+        logger.info("[AGENT] Cycle complete. Next cycle in {ANALYSIS_INTERVAL}s.")
         _push_alert({"type": "cycle_complete", "timestamp": time.time()})
         time.sleep(ANALYSIS_INTERVAL)
 
@@ -151,6 +164,7 @@ TOOL_LABELS = {
     "forecast_costs": "Running Chronos time series model...",
     "compare_forecasts": "Comparing forecast models...",
     "generate_chart": "Generating chart...",
+    "send_slack_alert": "Sending Slack alert...",
 }
 
 
