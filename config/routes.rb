@@ -11,6 +11,14 @@ Rails.application.routes.draw do
   post "logs/sync", to: "logs#create"
   post "resource_tags/sync", to: "resource_tags#create"
 
+  scope "api" do
+    get "costs",     to: "api#costs"
+    get "metrics",   to: "api#metrics"
+    get "logs",      to: "api#logs"
+    get "commits",   to: "api#commits"
+    get "anomalies", to: "api#anomalies"
+  end
+
   # Render dynamic PWA files from app/views/pwa/* (remember to link manifest in application.html.erb)
   # get "manifest" => "rails/pwa#manifest", as: :pwa_manifest
   # get "service-worker" => "rails/pwa#service_worker", as: :pwa_service_worker
