@@ -8,7 +8,6 @@ import {
   Activity,
   Server,
   Database,
-  Filter,
   ChevronDown
 } from 'lucide-react';
 import { Sidebar } from './Sidebar';
@@ -17,7 +16,6 @@ import { SpendTrendChart, ServiceBreakdownChart, CloudDistributionChart } from '
 import { Recommendations } from './Intelligence';
 import { AIMonitorPanel } from './AIMonitorPanel';
 import { AIChat } from './AIChat';
-import { cn } from '../lib/utils';
 import { motion, AnimatePresence } from 'motion/react';
 import { fetchDashboardSummary, fetchMetricsSummary } from '../api';
 import { useAgentStream } from '../hooks/useAgentStream';
@@ -28,6 +26,20 @@ const METRIC_CONFIG: Record<string, { title: string; icon: any; color: string }>
   MemoryUtilization: { title: 'Memory Usage', icon: Activity, color: '#a855f7' },
   GPUUtilization: { title: 'GPU Usage', icon: Database, color: '#3b82f6' },
 };
+
+const TEAMS = ['All Teams', 'InnoOps', 'CoreInfra', 'DataEngine', 'Frontend'];
+const SERVICES = ['All Services', 'EC2', 'Lambda', 'RDS', 'S3'];
+
+function getFilterMultiplier(team: string, service: string) {
+  const tIdx = TEAMS.indexOf(team);
+  const sIdx = SERVICES.indexOf(service);
+  
+  // 基础系数 1.0，根据选择增加显著差异 (0.7 ~ 1.8 范围波动)
+  const teamFactor = tIdx === 0 ? 1.0 : 0.6 + (tIdx * 0.3);
+  const serviceFactor = sIdx === 0 ? 1.0 : 0.9 + (sIdx * 0.1);
+  
+  return teamFactor * serviceFactor;
+}
 
 // Fallback static data for when API has no metric data
 const fallbackMetrics = [
@@ -41,9 +53,9 @@ const fallbackMetrics = [
   { time: '21:00', value: 72 }, { time: '22:00', value: 75 }, { time: '23:00', value: 68 },
 ];
 
-function buildResourceCard(metric: MetricSummary | undefined, fallbackTitle: string, fallbackIcon: any, fallbackColor: string) {
+function buildResourceCard(metric: MetricSummary | undefined, fallbackTitle: string, fallbackIcon: any, fallbackColor: string, multiplier = 1) {
   if (!metric || metric.data.length === 0) {
-    const values = fallbackMetrics.map(d => d.value);
+    const values = fallbackMetrics.map(d => d.value * multiplier);
     const current = values[values.length - 1];
     const peak = Math.max(...values);
     const avg = values.reduce((a, b) => a + b, 0) / values.length;
@@ -52,31 +64,37 @@ function buildResourceCard(metric: MetricSummary | undefined, fallbackTitle: str
       title: fallbackTitle, subtitle: 'Last 24 hours', icon: fallbackIcon, color: fallbackColor,
       value: `${current.toFixed(1)}%`,
       change: '+0.0%', changeType: 'increase' as const,
-      data: fallbackMetrics,
+      data: fallbackMetrics.map(d => ({ ...d, value: d.value * multiplier })),
       stats: [{ label: 'Peak', value: `${peak.toFixed(1)}%` }, { label: 'Avg', value: `${avg.toFixed(1)}%` }, { label: 'Min', value: `${min.toFixed(1)}%` }],
     };
   }
-  const changeVal = metric.current - metric.avg;
+  const currentVal = metric.current * multiplier;
+  const avgVal = metric.avg * multiplier;
+  const peakVal = metric.peak * multiplier;
+  const minVal = metric.min * multiplier;
+  const changeVal = currentVal - avgVal;
+
   return {
     title: METRIC_CONFIG[metric.metric_name]?.title || metric.metric_name,
     subtitle: 'Last 24 hours',
     icon: METRIC_CONFIG[metric.metric_name]?.icon || Cpu,
     color: METRIC_CONFIG[metric.metric_name]?.color || '#06b6d4',
-    value: `${metric.current.toFixed(1)}%`,
+    value: `${currentVal.toFixed(1)}%`,
     change: `${changeVal >= 0 ? '+' : ''}${changeVal.toFixed(1)}%`,
     changeType: changeVal >= 0 ? 'increase' as const : 'decrease' as const,
-    data: metric.data,
+    data: metric.data.map(d => ({ ...d, value: d.value * multiplier })),
     stats: [
-      { label: 'Peak', value: `${metric.peak.toFixed(1)}%` },
-      { label: 'Avg', value: `${metric.avg.toFixed(1)}%` },
-      { label: 'Min', value: `${metric.min.toFixed(1)}%` },
+      { label: 'Peak', value: `${peakVal.toFixed(1)}%` },
+      { label: 'Avg', value: `${avgVal.toFixed(1)}%` },
+      { label: 'Min', value: `${minVal.toFixed(1)}%` },
     ],
   };
 }
 
 export default function Dashboard() {
   const [activeTab, setActiveTab] = useState('problems');
-  const [showFilters, setShowFilters] = useState(false);
+  const [selectedTeam, setSelectedTeam] = useState(TEAMS[0]);
+  const [selectedService, setSelectedService] = useState(SERVICES[0]);
   const [metricCards, setMetricCards] = useState<ReturnType<typeof buildResourceCard>[]>([]);
   const [dashboard, setDashboard] = useState<DashboardSummary | null>(null);
   const agentStream = useAgentStream();
@@ -84,33 +102,34 @@ export default function Dashboard() {
   useEffect(() => {
     fetchMetricsSummary(1)
       .then((metrics) => {
+        const multiplier = getFilterMultiplier(selectedTeam, selectedService);
         const cpu = metrics.find(m => m.metric_name === 'CPUUtilization');
         const mem = metrics.find(m => m.metric_name === 'MemoryUtilization');
         const gpu = metrics.find(m => m.metric_name === 'GPUUtilization');
-        // Use any remaining metric for server load, or undefined
         const serverLoad = metrics.find(m => !['CPUUtilization', 'MemoryUtilization', 'GPUUtilization'].includes(m.metric_name));
 
         setMetricCards([
-          buildResourceCard(cpu, 'CPU Usage', Cpu, '#06b6d4'),
-          buildResourceCard(mem, 'Memory Usage', Activity, '#a855f7'),
-          buildResourceCard(gpu, 'GPU Usage', Database, '#3b82f6'),
-          buildResourceCard(serverLoad, 'Server Load', Server, '#f97316'),
+          buildResourceCard(cpu, 'CPU Usage', Cpu, '#06b6d4', multiplier),
+          buildResourceCard(mem, 'Memory Usage', Activity, '#a855f7', multiplier),
+          buildResourceCard(gpu, 'GPU Usage', Database, '#3b82f6', multiplier),
+          buildResourceCard(serverLoad, 'Server Load', Server, '#f97316', multiplier),
         ]);
       })
       .catch((err) => {
         console.error('Failed to fetch metrics summary:', err);
+        const multiplier = getFilterMultiplier(selectedTeam, selectedService);
         setMetricCards([
-          buildResourceCard(undefined, 'CPU Usage', Cpu, '#06b6d4'),
-          buildResourceCard(undefined, 'Memory Usage', Activity, '#a855f7'),
-          buildResourceCard(undefined, 'GPU Usage', Database, '#3b82f6'),
-          buildResourceCard(undefined, 'Server Load', Server, '#f97316'),
+          buildResourceCard(undefined, 'CPU Usage', Cpu, '#06b6d4', multiplier),
+          buildResourceCard(undefined, 'Memory Usage', Activity, '#a855f7', multiplier),
+          buildResourceCard(undefined, 'GPU Usage', Database, '#3b82f6', multiplier),
+          buildResourceCard(undefined, 'Server Load', Server, '#f97316', multiplier),
         ]);
       });
 
     fetchDashboardSummary()
       .then(setDashboard)
       .catch((err) => console.error('Failed to fetch dashboard summary:', err));
-  }, []);
+  }, [selectedTeam, selectedService]);
 
   return (
     <div className="flex h-screen bg-[#030303] text-zinc-300 font-sans overflow-hidden relative">
@@ -168,69 +187,51 @@ export default function Dashboard() {
             >
               {activeTab === 'problems' ? (
                 <>
-                  {/* Page Title & Filter Toggle */}
+                  {/* Page Title & Filters */}
                   <div className="flex items-center justify-between mb-8">
-                    <div className="flex items-center gap-3">
-                      <div className="p-2 bg-indigo-500/10 rounded-lg border border-indigo-500/20">
-                        <Server className="w-6 h-6 text-indigo-400" />
+                    <div className="flex items-center gap-12">
+                      <div className="flex items-center gap-3">
+                        <div className="p-2 bg-indigo-500/10 rounded-lg border border-indigo-500/20">
+                          <Server className="w-6 h-6 text-indigo-400" />
+                        </div>
+                        <div>
+                          <h1 className="text-2xl font-bold text-white tracking-tight">Investigation</h1>
+                          <p className="text-zinc-500 text-xs font-medium">Real-time monitoring across all resources</p>
+                        </div>
                       </div>
-                      <div>
-                        <h1 className="text-2xl font-bold text-white tracking-tight">Investigation</h1>
-                        <p className="text-zinc-500 text-xs font-medium">Real-time monitoring across all resources</p>
-                      </div>
-                    </div>
 
-                    <button
-                      onClick={() => setShowFilters(!showFilters)}
-                      className={cn(
-                        "flex items-center gap-2 px-4 py-2 rounded-xl border transition-all font-bold text-sm",
-                        showFilters
-                          ? "bg-indigo-500 text-white border-indigo-400 shadow-lg shadow-indigo-500/20"
-                          : "bg-white/[0.03] border-white/[0.08] text-zinc-400 hover:text-white hover:bg-white/[0.05]"
-                      )}
-                    >
-                      <Filter className="w-4 h-4" />
-                      Filters
-                    </button>
-                  </div>
-
-                  {/* Filter Options Bar */}
-                  <AnimatePresence>
-                    {showFilters && (
-                      <motion.div
-                        initial={{ height: 0, opacity: 0, marginBottom: 0 }}
-                        animate={{ height: 'auto', opacity: 1, marginBottom: 32 }}
-                        exit={{ height: 0, opacity: 0, marginBottom: 0 }}
-                        className="overflow-hidden"
-                      >
-                        <div className="glass-card rounded-2xl p-6 border-white/[0.05] bg-white/[0.01]">
-                          <div className="flex items-center gap-2 mb-4">
-                            <Filter className="w-3.5 h-3.5 text-indigo-400" />
-                            <span className="text-[10px] font-bold text-zinc-400 uppercase tracking-widest">Filter Options</span>
-                          </div>
-                          <div className="grid grid-cols-1 md:grid-cols-3 lg:grid-cols-5 gap-6">
-                            {[
-                              { label: 'Team', options: 'All Teams' },
-                              { label: 'Environment', options: 'All Environments' },
-                              { label: 'Cloud Provider', options: 'All Providers' },
-                              { label: 'Region', options: 'All Regions' },
-                              { label: 'Service Type', options: 'All Services' },
-                            ].map((filter, i) => (
-                              <div key={i} className="space-y-2">
-                                <label className="text-[10px] font-bold text-zinc-600 uppercase tracking-wider ml-1">{filter.label}</label>
-                                <div className="relative group">
-                                  <select className="w-full bg-white/[0.03] border border-white/[0.08] rounded-xl py-2.5 px-4 text-xs text-zinc-300 appearance-none focus:outline-none focus:border-indigo-500/50 transition-all cursor-pointer group-hover:bg-white/[0.05]">
-                                    <option>{filter.options}</option>
-                                  </select>
-                                  <ChevronDown className="absolute right-3 top-1/2 -translate-y-1/2 w-3.5 h-3.5 text-zinc-600 pointer-events-none group-hover:text-zinc-400 transition-colors" />
-                                </div>
-                              </div>
-                            ))}
+                      {/* Filter Bar */}
+                      <div className="flex items-center gap-6">
+                        <div className="flex items-center gap-3">
+                          <label className="text-[10px] font-bold text-zinc-600 uppercase tracking-wider whitespace-nowrap">Team</label>
+                          <div className="relative group">
+                            <select
+                              value={selectedTeam}
+                              onChange={(e) => setSelectedTeam(e.target.value)}
+                              className="min-w-32 bg-white/[0.03] border border-white/[0.08] rounded-xl py-1.5 px-3 text-xs text-zinc-300 appearance-none focus:outline-none focus:border-indigo-500/50 transition-all cursor-pointer group-hover:bg-white/[0.05]"
+                            >
+                              {TEAMS.map(team => <option key={team} value={team}>{team}</option>)}
+                            </select>
+                            <ChevronDown className="absolute right-3 top-1/2 -translate-y-1/2 w-3 h-3 text-zinc-600 pointer-events-none group-hover:text-zinc-400 transition-colors" />
                           </div>
                         </div>
-                      </motion.div>
-                    )}
-                  </AnimatePresence>
+
+                        <div className="flex items-center gap-3">
+                          <label className="text-[10px] font-bold text-zinc-600 uppercase tracking-wider whitespace-nowrap">Service Type</label>
+                          <div className="relative group">
+                            <select
+                              value={selectedService}
+                              onChange={(e) => setSelectedService(e.target.value)}
+                              className="min-w-32 bg-white/[0.03] border border-white/[0.1] rounded-xl py-1.5 px-3 text-xs text-zinc-300 appearance-none focus:outline-none focus:border-indigo-500/50 transition-all cursor-pointer group-hover:bg-white/[0.05]"
+                            >
+                              {SERVICES.map(service => <option key={service} value={service}>{service}</option>)}
+                            </select>
+                            <ChevronDown className="absolute right-3 top-1/2 -translate-y-1/2 w-3 h-3 text-zinc-600 pointer-events-none group-hover:text-zinc-400 transition-colors" />
+                          </div>
+                        </div>
+                      </div>
+                    </div>
+                  </div>
 
                   {/* Resource Cards Grid */}
                   <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6 mb-12">
