@@ -12,7 +12,7 @@ class CreateLogEvents < ActiveRecord::Migration[8.1]
       t.timestamps
     end
 
-    add_index :log_events, [:event_timestamp, :resource_id]
-    add_index :log_events, [:severity, :event_timestamp]
+    add_index :log_events, [ :event_timestamp, :resource_id ]
+    add_index :log_events, [ :severity, :event_timestamp ]
   end
 end

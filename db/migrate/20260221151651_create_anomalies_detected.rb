@@ -18,7 +18,7 @@ class CreateAnomaliesDetected < ActiveRecord::Migration[8.1]
     end
 
     add_index :anomalies_detected, :detected_at
-    add_index :anomalies_detected, [:status, :detected_at]
-    add_index :anomalies_detected, [:resource_id, :detected_at]
+    add_index :anomalies_detected, [ :status, :detected_at ]
+    add_index :anomalies_detected, [ :resource_id, :detected_at ]
   end
 end
