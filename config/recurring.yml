@@ -1,0 +1,4 @@
+production:
+  github_sync:
+    class: GithubSyncJob
+    schedule: every hour
