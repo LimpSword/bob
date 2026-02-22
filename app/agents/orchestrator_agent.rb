@@ -63,7 +63,7 @@ class OrchestratorAgent
   def self.llm
     Langchain::LLM::Anthropic.new(
       api_key: ENV["ANTHROPIC_API_KEY"],
-      default_options: { chat_model: ENV.fetch("LLM_MODEL", "claude-sonnet-4-20250514"), temperature: 0.0 }
+      default_options: { chat_model: ENV.fetch("LLM_MODEL", "claude-haiku-4-5-20251001"), temperature: 0.0 }
     )
   end
 end
