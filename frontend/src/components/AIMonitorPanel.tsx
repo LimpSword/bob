@@ -22,10 +22,10 @@ import { cn } from '../lib/utils';
 import type { AgentEvent, AnomalyFinding, ForecastFinding, RecommendationFinding, PrFinding, ThinkingStep } from '../types';
 
 const AGENT_STEPS = [
-  { id: 'anomaly', label: 'Anomaly Scan', icon: Search, color: 'text-rose-500', bg: 'bg-rose-50', border: 'border-rose-200' },
-  { id: 'forecast', label: 'Forecasting', icon: FileJson, color: 'text-violet-500', bg: 'bg-violet-50', border: 'border-violet-200' },
-  { id: 'recommendation', label: 'Analyzing', icon: BarChart3, color: 'text-amber-500', bg: 'bg-amber-50', border: 'border-amber-200' },
-  { id: 'insights', label: 'Insights', icon: Lightbulb, color: 'text-emerald-500', bg: 'bg-emerald-50', border: 'border-emerald-200' },
+  { id: 'anomaly', label: 'Anomaly Scan', icon: Search, color: 'text-rose-500', bg: 'bg-rose-50', border: 'border-rose-200', description: 'Scans cloud costs and CloudWatch metrics for spikes, unusual patterns, and cost anomalies across all monitored resources.' },
+  { id: 'forecast', label: 'Forecasting', icon: FileJson, color: 'text-violet-500', bg: 'bg-violet-50', border: 'border-violet-200', description: 'Predicts future costs using Amazon Chronos AI time-series models to flag rising trends before they become problems.' },
+  { id: 'recommendation', label: 'Analyzing', icon: BarChart3, color: 'text-amber-500', bg: 'bg-amber-50', border: 'border-amber-200', description: 'Generates prioritized optimization recommendations with estimated savings, and can auto-create GitHub PRs with fixes.' },
+  { id: 'insights', label: 'Insights', icon: Lightbulb, color: 'text-emerald-500', bg: 'bg-emerald-50', border: 'border-emerald-200', description: 'Correlates anomalies with commits, logs, and deployments to build a root-cause timeline and actionable summary.' },
 ];
 
 function stepIndexFromStatus(content: string | null | undefined): number | null {
@@ -279,9 +279,9 @@ export function AIMonitorPanel({ events, thinkingSteps, activeStep, toolSteps, f
             <div className="flex items-center gap-2">
               {AGENT_STEPS.map((step, idx) => (
                 <div key={step.id} className="flex items-center gap-2">
-                  <div className="flex flex-col items-center gap-1">
+                  <div className="flex flex-col items-center gap-1 relative group/step">
                     <div className={cn(
-                      "w-8 h-8 rounded-lg flex items-center justify-center transition-all duration-500 border",
+                      "w-8 h-8 rounded-lg flex items-center justify-center transition-all duration-500 border cursor-help",
                       stepIdx === idx
                         ? cn(step.bg, step.border, "scale-110 shadow-sm", step.color)
                         : stepIdx != null && idx < stepIdx
@@ -300,6 +300,12 @@ export function AIMonitorPanel({ events, thinkingSteps, activeStep, toolSteps, f
                     )}>
                       {step.label}
                     </span>
+                    {/* Hover tooltip */}
+                    <div className="absolute top-full mt-2 left-1/2 -translate-x-1/2 w-52 px-3 py-2 bg-zinc-900 text-white text-[10px] leading-relaxed rounded-lg shadow-lg opacity-0 invisible group-hover/step:opacity-100 group-hover/step:visible transition-all duration-200 z-50 pointer-events-none">
+                      <span className="font-bold block mb-0.5">{step.label}</span>
+                      {step.description}
+                      <div className="absolute -top-1 left-1/2 -translate-x-1/2 w-2 h-2 bg-zinc-900 rotate-45" />
+                    </div>
                   </div>
                   {idx < AGENT_STEPS.length - 1 && (
                     <div className={cn(
