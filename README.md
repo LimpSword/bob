@@ -1,4 +1,4 @@
-# Bill or Bob
+# Bob
 
 Cloud Cost Intelligence Agent that detects spending anomalies, investigates root causes, and proposes actionable fixes for AWS infrastructure.
 
