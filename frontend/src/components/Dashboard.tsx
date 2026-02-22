@@ -14,16 +14,12 @@ import { Sidebar } from './Sidebar';
 import { ResourceCard } from './ResourceCards';
 import { AIMonitorPanel } from './AIMonitorPanel';
 import { AIChat } from './AIChat';
-import { InsightsList, eventsToInsights } from './InsightsList';
-import { RootCauseAnalysis } from './RootCauseAnalysis';
-import { ActionPlan } from './ActionPlan';
-import { TopAnalysisBar } from './TopAnalysisBar';
+import { FindingDetailModal } from './FindingDetailModal';
 import { motion, AnimatePresence } from 'motion/react';
 import { fetchDashboardSummary, fetchLambdaMetrics, fetchFilters } from '../api';
 import type { LambdaMetricSummary } from '../api';
 import { useAgentStream } from '../hooks/useAgentStream';
-import type { DashboardSummary } from '../types';
-import type { Insight } from './InsightsList';
+import type { AgentEvent, DashboardSummary } from '../types';
 
 /* ─── helpers for Investigation tab ─── */
 
@@ -132,8 +128,6 @@ function CustomSelect({ value, onChange, options, minWidth = 'min-w-32' }: {
 /* ─── Main Dashboard ─── */
 
 export default function Dashboard() {
-  const [activeTab, setActiveTab] = useState('problems');
-
   // Investigation tab state
   const [teams, setTeams] = useState<string[]>(['All Teams']);
   const [services, setServices] = useState<string[]>(['All Services']);
@@ -143,24 +137,17 @@ export default function Dashboard() {
   const [selectedTimeRange, setSelectedTimeRange] = useState('Last 24h');
   const [metricCards, setMetricCards] = useState<ReturnType<typeof buildLambdaCard>[]>([]);
 
-  // Dashboard (Intelligence Workshop) tab state
-  const [selectedInsight, setSelectedInsight] = useState<Insight | null>(null);
   const [dashboard, setDashboard] = useState<DashboardSummary | null>(null);
+  const [selectedFinding, setSelectedFinding] = useState<AgentEvent | null>(null);
 
   const [chatOpen, setChatOpen] = useState(false);
   const agentStream = useAgentStream();
 
-  // Convert live SSE events into insight objects
-  const insights = useMemo(() => eventsToInsights(agentStream.events), [agentStream.events]);
-
-  const totalSaving = useMemo(() => insights.reduce((s, i) => s + i.potential_saving, 0), [insights]);
-
-  // Auto-select first insight
-  useEffect(() => {
-    if (!selectedInsight && insights.length > 0) {
-      setSelectedInsight(insights[0]);
-    }
-  }, [insights, selectedInsight]);
+  // Keep selectedFinding in sync when its event gets enriched with root_cause/action_plan
+  const enrichedFinding = useMemo(() => {
+    if (!selectedFinding) return null;
+    return agentStream.events.find((evt) => evt.id === selectedFinding.id) || selectedFinding;
+  }, [selectedFinding, agentStream.events]);
 
   // Fetch filters for Investigation tab from backend only
   useEffect(() => {
@@ -210,162 +197,104 @@ export default function Dashboard() {
         <div className="absolute inset-0 noise-overlay" />
       </div>
 
-      <Sidebar activeTab={activeTab} setActiveTab={setActiveTab} />
+      <Sidebar />
 
       <main className="flex-1 flex flex-col overflow-hidden relative z-10">
-        {/* Header — adapts to active tab */}
-        {activeTab === 'problems' ? (
-          <header className="h-16 border-b border-zinc-200 flex items-center justify-between px-8 bg-white/80 backdrop-blur-xl z-20">
-            <div className="flex items-center gap-4 flex-1 max-w-xl">
-              <div className="flex items-center gap-2 px-3 py-1 bg-emerald-50 border border-emerald-200 rounded-full">
-                <div className="w-1.5 h-1.5 bg-emerald-500 rounded-full animate-pulse" />
-                <span className="text-[10px] font-bold text-emerald-600 uppercase tracking-wider">Live</span>
-              </div>
-              <div className="relative w-full">
-                <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-zinc-400" />
-                <input
-                  type="text"
-                  placeholder="Search resources, costs, or anomalies..."
-                  className="w-full bg-zinc-100 border border-zinc-200 rounded-lg py-2 pl-10 pr-4 text-sm focus:outline-none focus:border-zinc-400 focus:bg-white transition-all placeholder:text-zinc-400"
-                />
-              </div>
+        {/* Header */}
+        <header className="h-16 border-b border-zinc-200 flex items-center justify-between px-8 bg-white/80 backdrop-blur-xl z-20">
+          <div className="flex items-center gap-4 flex-1 max-w-xl">
+            <div className="flex items-center gap-2 px-3 py-1 bg-emerald-50 border border-emerald-200 rounded-full">
+              <div className="w-1.5 h-1.5 bg-emerald-500 rounded-full animate-pulse" />
+              <span className="text-[10px] font-bold text-emerald-600 uppercase tracking-wider">Live</span>
             </div>
-          </header>
-        ) : (
-          <header className="h-14 border-b border-zinc-200 flex items-center justify-between px-6 bg-white/80 backdrop-blur-xl z-20">
-            <div className="flex items-center gap-3 flex-1">
-              <div className="flex items-center gap-2">
-                <Zap className="w-5 h-5 text-zinc-900" />
-                <h1 className="text-base font-bold text-zinc-900 tracking-tight">Intelligence Workshop</h1>
-              </div>
-              <div className="h-4 w-px bg-zinc-200 mx-2" />
-              <TopAnalysisBar
-                insightsCount={insights.length}
-                totalSaving={totalSaving}
-                isConnected={agentStream.isConnected}
-                isCycleActive={agentStream.isCycleActive}
-                timeRange="7 Days"
-              />
-            </div>
-            <div className="relative w-64 ml-4">
-              <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-3.5 h-3.5 text-zinc-400" />
+            <div className="relative w-full">
+              <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-zinc-400" />
               <input
                 type="text"
-                placeholder="Search findings..."
-                className="w-full bg-zinc-100 border border-zinc-200 rounded-lg py-1.5 pl-9 pr-3 text-xs focus:outline-none focus:border-zinc-400 focus:bg-white transition-all placeholder:text-zinc-400"
+                placeholder="Search resources, costs, or anomalies..."
+                className="w-full bg-zinc-100 border border-zinc-200 rounded-lg py-2 pl-10 pr-4 text-sm focus:outline-none focus:border-zinc-400 focus:bg-white transition-all placeholder:text-zinc-400"
               />
             </div>
-          </header>
-        )}
+          </div>
+        </header>
 
         {/* Content */}
         <div className="flex-1 overflow-hidden">
-          <AnimatePresence mode="wait">
-            <motion.div
-              key={activeTab}
-              initial={{ opacity: 0, y: 10 }}
-              animate={{ opacity: 1, y: 0 }}
-              exit={{ opacity: 0, y: -10 }}
-              transition={{ duration: 0.2 }}
-              className="h-full"
-            >
-              {activeTab === 'problems' ? (
-                /* ========== INVESTIGATION TAB — Original Layout ========== */
-                <div className="h-full overflow-y-auto p-8 custom-scrollbar">
-                  <div className="max-w-7xl mx-auto">
-                    {/* Page Title & Filters */}
-                    <div className="flex items-center justify-between mb-8">
-                      <div className="flex items-center gap-12">
-                        <div className="flex items-center gap-3">
-                          <div className="p-2 bg-zinc-100 rounded-lg border border-zinc-200">
-                            <Server className="w-6 h-6 text-zinc-900" />
-                          </div>
-                          <div>
-                            <h1 className="text-2xl font-bold text-zinc-900 tracking-tight">Investigation</h1>
-                            <p className="text-zinc-500 text-xs font-medium">Real-time monitoring across all resources</p>
-                          </div>
-                        </div>
-
-                        {/* Filter Bar */}
-                        <div className="flex items-center gap-5 flex-wrap">
-                          <div className="flex items-center gap-2">
-                            <label className="text-[10px] font-bold text-zinc-500 uppercase tracking-wider whitespace-nowrap">Team</label>
-                            <CustomSelect value={selectedTeam} onChange={setSelectedTeam} options={teams} />
-                          </div>
-                          <div className="flex items-center gap-2">
-                            <label className="text-[10px] font-bold text-zinc-500 uppercase tracking-wider whitespace-nowrap">Service</label>
-                            <CustomSelect value={selectedService} onChange={setSelectedService} options={services} />
-                          </div>
-                        </div>
-                      </div>
+          <div className="h-full overflow-y-auto p-8 custom-scrollbar">
+            <div className="max-w-7xl mx-auto">
+              {/* Page Title & Filters */}
+              <div className="flex items-center justify-between mb-8">
+                <div className="flex items-center gap-12">
+                  <div className="flex items-center gap-3">
+                    <div className="p-2 bg-zinc-100 rounded-lg border border-zinc-200">
+                      <Server className="w-6 h-6 text-zinc-900" />
                     </div>
-
-                    {/* Lambda Metric Cards Grid */}
-                    <div className="grid grid-cols-1 md:grid-cols-3 gap-6 mb-12">
-                      {metricCards.filter(Boolean).map((card, i) => (
-                        <ResourceCard
-                          key={i}
-                          title={card!.title}
-                          subtitle={card!.subtitle}
-                          value={card!.value}
-                          change={card!.change}
-                          changeType={card!.changeType}
-                          icon={card!.icon}
-                          color={card!.color}
-                          data={card!.data}
-                          stats={card!.stats}
-                          unit={card!.unit}
-                        />
-                      ))}
+                    <div>
+                      <h1 className="text-2xl font-bold text-zinc-900 tracking-tight">Investigation</h1>
+                      <p className="text-zinc-500 text-xs font-medium">Real-time monitoring across all resources</p>
                     </div>
+                  </div>
 
-                    {/* AI Monitor Panel — Full Width */}
-                    <div className="h-[500px] mb-8">
-                      <AIMonitorPanel
-                        events={agentStream.events}
-                        thinkingSteps={agentStream.thinkingSteps}
-                        activeStep={agentStream.activeStep}
-                        toolSteps={agentStream.toolSteps}
-                        findingsCount={agentStream.findingsCount}
-                        isConnected={agentStream.isConnected}
-                        isCycleActive={agentStream.isCycleActive}
-                      />
+                  {/* Filter Bar */}
+                  <div className="flex items-center gap-5 flex-wrap">
+                    <div className="flex items-center gap-2">
+                      <label className="text-[10px] font-bold text-zinc-500 uppercase tracking-wider whitespace-nowrap">Team</label>
+                      <CustomSelect value={selectedTeam} onChange={setSelectedTeam} options={teams} />
+                    </div>
+                    <div className="flex items-center gap-2">
+                      <label className="text-[10px] font-bold text-zinc-500 uppercase tracking-wider whitespace-nowrap">Service</label>
+                      <CustomSelect value={selectedService} onChange={setSelectedService} options={services} />
                     </div>
                   </div>
                 </div>
-              ) : (
-                /* ========== DASHBOARD TAB — Intelligence Workshop Three-Column ========== */
-                <div className="h-full flex">
-                  {/* Left Column — AI Findings List */}
-                  <div className="w-[320px] flex-shrink-0 bg-white border-r border-zinc-200 overflow-hidden">
-                    <InsightsList
-                      insights={insights}
-                      selectedId={selectedInsight?.id ?? null}
-                      onSelect={setSelectedInsight}
-                    />
-                  </div>
+              </div>
 
-                  {/* Center Column — Root Cause Analysis */}
-                  <div className="flex-1 bg-white/50 border-r border-zinc-200 overflow-hidden">
-                    <RootCauseAnalysis
-                      insight={selectedInsight}
-                      thinkingSteps={agentStream.thinkingSteps}
-                    />
-                  </div>
+              {/* Lambda Metric Cards Grid */}
+              <div className="grid grid-cols-1 md:grid-cols-3 gap-6 mb-12">
+                {metricCards.filter(Boolean).map((card, i) => (
+                  <ResourceCard
+                    key={i}
+                    title={card!.title}
+                    subtitle={card!.subtitle}
+                    value={card!.value}
+                    change={card!.change}
+                    changeType={card!.changeType}
+                    icon={card!.icon}
+                    color={card!.color}
+                    data={card!.data}
+                    stats={card!.stats}
+                    unit={card!.unit}
+                  />
+                ))}
+              </div>
 
-                  {/* Right Column — Action Plans */}
-                  <div className="w-[340px] flex-shrink-0 bg-white overflow-hidden">
-                    <ActionPlan
-                      insight={selectedInsight}
-                      liveRecommendations={agentStream.recommendations}
-                    />
-                  </div>
-                </div>
-              )}
-            </motion.div>
-          </AnimatePresence>
+              {/* AI Monitor Panel — Full Width */}
+              <div className="h-[500px] mb-8">
+                <AIMonitorPanel
+                  events={agentStream.events}
+                  thinkingSteps={agentStream.thinkingSteps}
+                  activeStep={agentStream.activeStep}
+                  toolSteps={agentStream.toolSteps}
+                  findingsCount={agentStream.findingsCount}
+                  isConnected={agentStream.isConnected}
+                  isCycleActive={agentStream.isCycleActive}
+                  onFindingClick={setSelectedFinding}
+                />
+              </div>
+            </div>
+          </div>
         </div>
       </main>
+
+      {/* Finding Detail Modal */}
+      <AnimatePresence>
+        {enrichedFinding && (
+          <FindingDetailModal
+            event={enrichedFinding}
+            onClose={() => setSelectedFinding(null)}
+          />
+        )}
+      </AnimatePresence>
 
       {/* Floating Chat Button */}
       <button

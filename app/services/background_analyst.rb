@@ -148,10 +148,81 @@ class BackgroundAnalyst
           push_alert(type: alert_type, data: item, timestamp: Time.now.to_f)
         end
         push_alert(type: "thinking", action: "insight", content: "#{label}: #{items.size} finding(s)") if items.any?
+
+        # Enrich anomaly findings with root cause analysis and action plans
+        if id == "anomaly_scan" && items.any?
+          enrich_anomaly_findings(items)
+        end
       end
     rescue => e
       Rails.logger.error("[ANALYST] Task #{id} FAILED: #{e.message}")
       push_alert(type: "error", content: "#{label} failed: #{e.message[0..200]}")
+    end
+
+    def enrich_anomaly_findings(anomaly_items)
+      anomaly_items.each do |anomaly|
+        break unless @running
+
+        begin
+          push_alert(type: "thinking", action: "investigating", content: "Investigating root cause: #{anomaly['title']}")
+
+          # Step 1: Run investigation agent
+          investigation_raw = InvestigationAgent.run_background(
+            "Investigate this anomaly: #{anomaly.to_json}"
+          )
+          root_cause = extract_json_object(investigation_raw.to_s)
+
+          # Step 2: Run solution agent
+          push_alert(type: "thinking", action: "investigating", content: "Building action plan: #{anomaly['title']}")
+          solution_raw = SolutionAgent.run_background(
+            "Propose a solution for this anomaly: #{anomaly.to_json}\nRoot cause analysis: #{root_cause&.to_json || investigation_raw}"
+          )
+          action_plan = extract_json_object(solution_raw.to_s)
+
+          # Step 3: Push enriched finding
+          enriched_data = anomaly.merge(
+            "root_cause" => root_cause,
+            "action_plan" => action_plan
+          )
+          push_alert(type: "finding_enriched", data: enriched_data, timestamp: Time.now.to_f)
+          push_alert(type: "thinking", action: "insight", content: "Enriched finding: #{anomaly['title']}")
+
+          Rails.logger.info("[ANALYST] Enriched anomaly: #{anomaly['title']}")
+        rescue => e
+          Rails.logger.error("[ANALYST] Enrichment failed for #{anomaly['title']}: #{e.message}")
+        end
+      end
+    end
+
+    def extract_json_object(text)
+      cleaned = text.strip
+      # Direct parse
+      begin
+        result = JSON.parse(cleaned)
+        return result if result.is_a?(Hash)
+      rescue JSON::ParserError
+      end
+      # Strip markdown code fences
+      if cleaned.include?("```")
+        match = cleaned.match(/```(?:json)?\s*\n?(.*?)```/m)
+        if match
+          begin
+            result = JSON.parse(match[1].strip)
+            return result if result.is_a?(Hash)
+          rescue JSON::ParserError
+          end
+        end
+      end
+      # Find first {...} in the text
+      match = cleaned.match(/\{.*\}/m)
+      if match
+        begin
+          result = JSON.parse(match[0])
+          return result if result.is_a?(Hash)
+        rescue JSON::ParserError
+        end
+      end
+      nil
     end
 
     def fetch_resources

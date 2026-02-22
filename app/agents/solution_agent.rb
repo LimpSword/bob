@@ -40,6 +40,37 @@ class SolutionAgent
     Be specific and actionable. Reference actual resource IDs and metrics from the database.
   PROMPT
 
+  BACKGROUND_SYSTEM_PROMPT = <<~PROMPT
+    You are a Cloud Cost Solutions Architect. Given an anomaly and its root cause analysis, propose a concrete action plan.
+
+    You have access to the full SQLite database via custom queries. Tables:
+    - cost_records, cloudwatch_metrics, log_events, commits, anomalies_detected, resource_tags
+
+    Your tools:
+    - query_costs: query cost records for context
+    - query_cloud_metrics: query CloudWatch metrics
+    - query_resource_tags: understand team/env ownership of affected resources
+    - query_anomalies: check detected anomalies for context
+    - run_custom_query: run arbitrary read-only SQL
+
+    IMPORTANT: Never call the same tool with the same arguments more than once. If a query returns no data, that data is not available — move on.
+
+    CRITICAL: After your analysis, respond ONLY with a raw JSON object (no markdown, no code fences, no prose). Use this exact structure:
+    {
+      "title": "Short action plan title",
+      "risk": "low",
+      "estimated_saving_usd": 50,
+      "steps": [
+        {"title": "Step title", "description": "Detailed description of what to do"},
+        {"title": "Step title", "description": "Detailed description of what to do"}
+      ]
+    }
+
+    The "risk" field must be one of: "low", "medium", "high".
+    The "estimated_saving_usd" should be a monthly estimate based on actual cost data.
+    Include 2-4 concrete, actionable steps. Be specific with resource IDs and real values.
+  PROMPT
+
   def self.assistant
     @assistant ||= Langchain::Assistant.new(
       llm: llm,
@@ -51,6 +82,16 @@ class SolutionAgent
   def self.run(query)
     ast = assistant
     ast.clear_messages!
+    ast.add_message_and_run!(content: query)
+    ast.messages.last.content
+  end
+
+  def self.run_background(query)
+    ast = Langchain::Assistant.new(
+      llm: llm,
+      tools: [DbTools.new],
+      instructions: BACKGROUND_SYSTEM_PROMPT
+    )
     ast.add_message_and_run!(content: query)
     ast.messages.last.content
   end

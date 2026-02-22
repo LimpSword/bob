@@ -1,28 +1,10 @@
 import React from 'react';
-import { 
-  LayoutDashboard, 
-  BarChart3, 
-  Zap, 
-  AlertTriangle, 
-  Settings, 
-  Cloud, 
-  PieChart,
-  ChevronRight,
-  User
+import {
+  Zap,
+  AlertTriangle,
 } from 'lucide-react';
-import { cn } from '../lib/utils';
 
-interface SidebarProps {
-  activeTab: string;
-  setActiveTab: (tab: string) => void;
-}
-
-const menuItems = [
-  { id: 'problems', label: 'Investigation', icon: AlertTriangle },
-  { id: 'solutions', label: 'Dashboard', icon: Zap },
-];
-
-export function Sidebar({ activeTab, setActiveTab }: SidebarProps) {
+export function Sidebar() {
   return (
     <div className="w-64 h-screen bg-white text-zinc-700 flex flex-col border-r border-zinc-200 relative z-20">
       <div className="p-6 flex items-center gap-3">
@@ -33,27 +15,11 @@ export function Sidebar({ activeTab, setActiveTab }: SidebarProps) {
       </div>
 
       <nav className="flex-1 px-4 py-4 space-y-2">
-        {menuItems.map((item) => (
-          <button
-            key={item.id}
-            onClick={() => setActiveTab(item.id)}
-            className={cn(
-              "w-full flex items-center gap-3 px-4 py-3 rounded-xl transition-all duration-300 group relative overflow-hidden",
-              activeTab === item.id 
-                ? "bg-zinc-100 text-zinc-900 border border-zinc-200" 
-                : "text-zinc-500 hover:text-zinc-900 hover:bg-zinc-50"
-            )}
-          >
-            <item.icon className={cn(
-              "w-5 h-5 transition-colors",
-              activeTab === item.id ? "text-zinc-900" : "text-zinc-400 group-hover:text-zinc-600"
-            )} />
-            <span className="font-bold text-sm tracking-wide">{item.label}</span>
-            {activeTab === item.id && (
-              <div className="ml-auto w-1.5 h-1.5 rounded-full bg-zinc-900" />
-            )}
-          </button>
-        ))}
+        <div className="w-full flex items-center gap-3 px-4 py-3 rounded-xl bg-zinc-100 text-zinc-900 border border-zinc-200">
+          <AlertTriangle className="w-5 h-5 text-zinc-900" />
+          <span className="font-bold text-sm tracking-wide">Investigation</span>
+          <div className="ml-auto w-1.5 h-1.5 rounded-full bg-zinc-900" />
+        </div>
       </nav>
 
       <div className="p-4 border-t border-zinc-200 space-y-4">
@@ -66,7 +32,6 @@ export function Sidebar({ activeTab, setActiveTab }: SidebarProps) {
             <span className="text-[10px] text-zinc-500 font-medium uppercase tracking-wider">Enterprise Plan</span>
           </div>
         </div>
-
       </div>
     </div>
   );

@@ -28,6 +28,38 @@ Content-Type: application/json
   "granularity": "minute"
 }
 
+### CloudWatch Sync - Lambda Duration (Latency)
+POST {{host}}/cloudwatch/sync
+Content-Type: application/json
+
+{
+  "namespace": "AWS/Lambda",
+  "metric_name": "Duration",
+  "resource_id": "image-processor",
+  "dimensions": {
+    "FunctionName": "image-processor"
+  },
+  "stat": "Average",
+  "time_range": 86400,
+  "granularity": "minute"
+}
+
+### CloudWatch Sync - Lambda Errors
+POST {{host}}/cloudwatch/sync
+Content-Type: application/json
+
+{
+  "namespace": "AWS/Lambda",
+  "metric_name": "Errors",
+  "resource_id": "image-processor",
+  "dimensions": {
+    "FunctionName": "image-processor"
+  },
+  "stat": "Sum",
+  "time_range": 86400,
+  "granularity": "minute"
+}
+
 ### Logs Sync
 POST {{host}}/logs/sync
 Content-Type: application/json
@@ -69,6 +101,12 @@ GET {{host}}/api/costs?days=7
 
 ### Get Metrics
 GET {{host}}/api/metrics?namespace=Lambda&metric_name=Invocations&days=7
+
+### Get Lambda Duration (Latency)
+GET {{host}}/api/metrics?namespace=Lambda&metric_name=Duration&days=7
+
+### Get Lambda Errors
+GET {{host}}/api/metrics?namespace=Lambda&metric_name=Errors&days=7
 
 ### Get Logs
 GET {{host}}/api/logs?resource_id=image-processor&severity=ERROR&days=7

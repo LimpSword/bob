@@ -1,5 +1,5 @@
 import { useState, useEffect, useRef, useCallback } from 'react';
-import type { AgentEvent, RecommendationFinding, ForecastFinding, ThinkingStep } from '../types';
+import type { AgentEvent, AnomalyFinding, RecommendationFinding, ForecastFinding, ThinkingStep } from '../types';
 
 const MAX_EVENTS = 50;
 const MAX_THINKING = 30;
@@ -110,6 +110,25 @@ export function useAgentStream() {
 
             case 'pr':
               addEvent(parsed);
+              break;
+
+            case 'finding_enriched':
+              // Update existing anomaly event with enriched data (root_cause + action_plan)
+              if (parsed.data) {
+                const enrichedData = parsed.data as AnomalyFinding;
+                setEvents((prev) =>
+                  prev.map((evt) => {
+                    if (
+                      evt.type === 'anomaly' &&
+                      evt.data &&
+                      (evt.data as AnomalyFinding).title === enrichedData.title
+                    ) {
+                      return { ...evt, data: enrichedData };
+                    }
+                    return evt;
+                  })
+                );
+              }
               break;
 
             case 'cycle_complete':

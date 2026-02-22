@@ -47,6 +47,7 @@ interface AIMonitorPanelProps {
   findingsCount: { anomalies: number; forecasts: number; recommendations: number };
   isConnected: boolean;
   isCycleActive: boolean;
+  onFindingClick?: (event: AgentEvent) => void;
 }
 
 function AnomalyCard({ data }: { data: AnomalyFinding }) {
@@ -152,14 +153,14 @@ function RecommendationCard({ data }: { data: RecommendationFinding }) {
 }
 
 
-function EventCard({ event }: { event: AgentEvent; key?: React.Key }) {
+function EventCard({ event, onClick }: { event: AgentEvent; key?: React.Key; onClick?: () => void }) {
   const time = event.timestamp
     ? new Date(event.timestamp * 1000).toLocaleTimeString([], { hour12: false, hour: '2-digit', minute: '2-digit', second: '2-digit' })
     : '';
 
   if (event.type === 'anomaly' && event.data) {
     return (
-      <div className="p-3 bg-red-50/50 rounded-xl border border-red-100 hover:bg-red-50 transition-all animate-in fade-in slide-in-from-top-2 duration-500">
+      <div onClick={onClick} className={cn("p-3 bg-red-50/50 rounded-xl border border-red-100 hover:bg-red-50 transition-all animate-in fade-in slide-in-from-top-2 duration-500", onClick && "cursor-pointer hover:shadow-md hover:border-red-200")}>
         <AnomalyCard data={event.data as AnomalyFinding} />
         {time && (
           <div className="flex items-center gap-1 text-[9px] text-zinc-700 font-bold mt-2 ml-5">
@@ -173,7 +174,7 @@ function EventCard({ event }: { event: AgentEvent; key?: React.Key }) {
 
   if (event.type === 'forecast' && event.data) {
     return (
-      <div className="p-3 bg-violet-50/50 rounded-xl border border-violet-100 hover:bg-violet-50 transition-all animate-in fade-in slide-in-from-top-2 duration-500">
+      <div onClick={onClick} className={cn("p-3 bg-violet-50/50 rounded-xl border border-violet-100 hover:bg-violet-50 transition-all animate-in fade-in slide-in-from-top-2 duration-500", onClick && "cursor-pointer hover:shadow-md hover:border-violet-200")}>
         <ForecastCard data={event.data as ForecastFinding} />
         {time && (
           <div className="flex items-center gap-1 text-[9px] text-zinc-700 font-bold mt-2 ml-7">
@@ -187,7 +188,7 @@ function EventCard({ event }: { event: AgentEvent; key?: React.Key }) {
 
   if (event.type === 'recommendation' && event.data) {
     return (
-      <div className="p-3 bg-amber-50/50 rounded-xl border border-amber-100 hover:bg-amber-50 transition-all animate-in fade-in slide-in-from-top-2 duration-500">
+      <div onClick={onClick} className={cn("p-3 bg-amber-50/50 rounded-xl border border-amber-100 hover:bg-amber-50 transition-all animate-in fade-in slide-in-from-top-2 duration-500", onClick && "cursor-pointer hover:shadow-md hover:border-amber-200")}>
         <RecommendationCard data={event.data as RecommendationFinding} />
         {time && (
           <div className="flex items-center gap-1 text-[9px] text-zinc-700 font-bold mt-2 ml-7">
@@ -245,7 +246,7 @@ function ThinkingStepItem({ step }: { step: ThinkingStep; key?: React.Key }) {
   );
 }
 
-export function AIMonitorPanel({ events, thinkingSteps, activeStep, toolSteps, findingsCount, isConnected, isCycleActive }: AIMonitorPanelProps) {
+export function AIMonitorPanel({ events, thinkingSteps, activeStep, toolSteps, findingsCount, isConnected, isCycleActive, onFindingClick }: AIMonitorPanelProps) {
   // Use state to keep the active step highlighted even when intermediate status messages (like "Querying...") don't map to a step
   const [stickyStepIdx, setStickyStepIdx] = React.useState<number | null>(null);
 
@@ -389,7 +390,11 @@ export function AIMonitorPanel({ events, thinkingSteps, activeStep, toolSteps, f
             </div>
           )}
           {events.map((evt) => (
-            <EventCard key={evt.id} event={evt} />
+            <EventCard
+              key={evt.id}
+              event={evt}
+              onClick={onFindingClick && ['anomaly', 'forecast', 'recommendation'].includes(evt.type) ? () => onFindingClick(evt) : undefined}
+            />
           ))}
         </div>
 

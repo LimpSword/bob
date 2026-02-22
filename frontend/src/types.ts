@@ -97,12 +97,27 @@ export interface LogsRecentResponse {
 
 // --- Agent SSE Event Types ---
 
+export interface RootCauseData {
+  summary: string;
+  evidence: { type: string; description: string; details: string }[];
+  timeline: { timestamp: string; event: string }[];
+}
+
+export interface ActionPlanData {
+  title: string;
+  risk: string;
+  estimated_saving_usd: number;
+  steps: { title: string; description: string }[];
+}
+
 export interface AnomalyFinding {
   title: string;
   severity: string;
   resource_id: string;
   description: string;
   deviation_pct?: number;
+  root_cause?: RootCauseData;
+  action_plan?: ActionPlanData;
 }
 
 export interface ForecastFinding {
@@ -118,6 +133,8 @@ export interface RecommendationFinding {
   savings_usd: number;
   action: string;
   reason?: string;
+  root_cause?: RootCauseData;
+  action_plan?: ActionPlanData;
 }
 
 export interface PrFinding {
@@ -128,7 +145,7 @@ export interface PrFinding {
 }
 
 export interface AgentEvent {
-  type: 'status' | 'thinking' | 'anomaly' | 'forecast' | 'recommendation' | 'pr' | 'cycle_complete' | 'error' | 'heartbeat';
+  type: 'status' | 'thinking' | 'anomaly' | 'forecast' | 'recommendation' | 'pr' | 'cycle_complete' | 'error' | 'heartbeat' | 'finding_enriched';
   content?: string;
   action?: 'start' | 'investigating' | 'found' | 'insight' | 'pr_created';
   data?: AnomalyFinding | ForecastFinding | RecommendationFinding | PrFinding;
