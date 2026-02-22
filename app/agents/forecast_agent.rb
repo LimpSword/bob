@@ -34,8 +34,8 @@ class ForecastAgent
     Always respond in the same language as the user's query.
   PROMPT
 
-  def self.assistant
-    @assistant ||= Langchain::Assistant.new(
+  def self.build_assistant
+    Langchain::Assistant.new(
       llm: llm,
       tools: [ForecastTools.new, DbTools.new, ChartTools.new],
       instructions: SYSTEM_PROMPT
@@ -43,8 +43,7 @@ class ForecastAgent
   end
 
   def self.run(query, timeout: 90)
-    ast = assistant
-    ast.clear_messages!
+    ast = build_assistant
     Timeout.timeout(timeout) { ast.add_message_and_run!(content: query) }
     ast.messages.last.content
   rescue Timeout::Error

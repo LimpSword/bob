@@ -71,8 +71,8 @@ class SolutionAgent
     Include 2-4 concrete, actionable steps. Be specific with resource IDs and real values.
   PROMPT
 
-  def self.assistant
-    @assistant ||= Langchain::Assistant.new(
+  def self.build_assistant
+    Langchain::Assistant.new(
       llm: llm,
       tools: [DbTools.new],
       instructions: SYSTEM_PROMPT
@@ -80,8 +80,7 @@ class SolutionAgent
   end
 
   def self.run(query, timeout: 120)
-    ast = assistant
-    ast.clear_messages!
+    ast = build_assistant
     Timeout.timeout(timeout) { ast.add_message_and_run!(content: query) }
     ast.messages.last.content
   rescue Timeout::Error

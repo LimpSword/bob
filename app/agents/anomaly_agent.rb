@@ -36,8 +36,8 @@ class AnomalyAgent
     When you show charts, include the raw chart output in your response — the frontend will render it.
   PROMPT
 
-  def self.assistant
-    @assistant ||= Langchain::Assistant.new(
+  def self.build_assistant
+    Langchain::Assistant.new(
       llm: llm,
       tools: [DbTools.new, ChartTools.new],
       instructions: SYSTEM_PROMPT
@@ -45,8 +45,7 @@ class AnomalyAgent
   end
 
   def self.run(query, timeout: 120)
-    ast = assistant
-    ast.clear_messages!
+    ast = build_assistant
     Timeout.timeout(timeout) { ast.add_message_and_run!(content: query) }
     ast.messages.last.content
   rescue Timeout::Error
