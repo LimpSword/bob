@@ -14,18 +14,26 @@ export interface ResourceCardProps {
   data: { time: string; value: number }[];
   stats: { label: string; value: string }[];
   color: string;
+  unit?: '%' | 'ms' | 'count';
 }
 
-export function ResourceCard({ 
-  title, 
-  subtitle, 
-  value, 
-  change, 
-  changeType, 
-  icon: Icon, 
-  data, 
+function formatTickValue(v: number, unit?: string): string {
+  if (unit === 'ms') return `${v}ms`;
+  if (unit === 'count') return v >= 1000 ? `${(v / 1000).toFixed(1)}k` : String(v);
+  return `${v}%`;
+}
+
+export function ResourceCard({
+  title,
+  subtitle,
+  value,
+  change,
+  changeType,
+  icon: Icon,
+  data,
   stats,
-  color 
+  color,
+  unit = '%',
 }: ResourceCardProps) {
   const gradientId = `color-${title.replace(/\s+/g, '-')}`;
   
@@ -74,12 +82,12 @@ export function ResourceCard({
               dy={10}
               interval="preserveStartEnd"
             />
-            <YAxis 
-              axisLine={false} 
-              tickLine={false} 
+            <YAxis
+              axisLine={false}
+              tickLine={false}
               tick={{ fill: '#a1a1aa', fontSize: 9, fontWeight: 500 }}
-              domain={[0, 100]}
-              ticks={[0, 25, 50, 75, 100]}
+              domain={unit === '%' ? [0, 100] : ['auto', 'auto']}
+              tickFormatter={(v: number) => formatTickValue(v, unit)}
             />
             <Area 
               type="monotone" 

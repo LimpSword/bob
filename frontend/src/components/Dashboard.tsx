@@ -2,7 +2,6 @@ import React, { useState, useEffect, useRef, useMemo } from 'react';
 import {
   Search,
   Zap,
-  Cpu,
   Activity,
   Server,
   Database,
@@ -13,137 +12,73 @@ import {
 } from 'lucide-react';
 import { Sidebar } from './Sidebar';
 import { ResourceCard } from './ResourceCards';
-import { SpendTrendChart, ServiceBreakdownChart } from './Charts';
-import { Recommendations } from './Intelligence';
 import { AIMonitorPanel } from './AIMonitorPanel';
 import { AIChat } from './AIChat';
-import { InsightsList, eventsToInsights, DEMO_INSIGHTS } from './InsightsList';
+import { InsightsList, eventsToInsights } from './InsightsList';
 import { RootCauseAnalysis } from './RootCauseAnalysis';
 import { ActionPlan } from './ActionPlan';
 import { TopAnalysisBar } from './TopAnalysisBar';
 import { motion, AnimatePresence } from 'motion/react';
-import { fetchDashboardSummary, fetchMetricsSummary, fetchFilters } from '../api';
+import { fetchDashboardSummary, fetchLambdaMetrics, fetchFilters } from '../api';
+import type { LambdaMetricSummary } from '../api';
 import { useAgentStream } from '../hooks/useAgentStream';
-import type { MetricSummary, DashboardSummary } from '../types';
+import type { DashboardSummary } from '../types';
 import type { Insight } from './InsightsList';
 
 /* ─── helpers for Investigation tab ─── */
 
-const METRIC_CONFIG: Record<string, { title: string; icon: any; color: string }> = {
-  CPUUtilization: { title: 'CPU Usage', icon: Cpu, color: '#06b6d4' },
-  MemoryUtilization: { title: 'Memory Usage', icon: Activity, color: '#a855f7' },
-  GPUUtilization: { title: 'GPU Usage', icon: Database, color: '#3b82f6' },
+const LAMBDA_METRIC_CONFIG: Record<string, { title: string; icon: any; color: string; unit: '%' | 'ms' | 'count' }> = {
+  Invocations: { title: 'Invocations', icon: Zap, color: '#06b6d4', unit: 'count' },
+  Duration: { title: 'Duration (Latency)', icon: Activity, color: '#a855f7', unit: 'ms' },
+  Errors: { title: 'Errors', icon: Database, color: '#ef4444', unit: 'count' },
 };
 
-/* Static fallback filter choices — ensures dropdowns always have meaningful options */
-const FALLBACK_TEAMS = ['All Teams', 'Platform', 'Backend', 'Data Engineering', 'ML Infra', 'Frontend', 'DevOps', 'Security'];
-const FALLBACK_SERVICES = ['All Services', 'Lambda', 'EC2', 'S3', 'RDS', 'CloudFront', 'ECS', 'DynamoDB', 'SQS'];
-const FALLBACK_REGIONS = ['All Regions', 'eu-central-1', 'us-east-1', 'us-west-2', 'ap-southeast-1', 'eu-west-1'];
 const FALLBACK_TIMERANGES = ['Last 24h', 'Last 7 Days', 'Last 30 Days', 'Last 90 Days'];
 
-/* Deterministic seed based on string to get a consistent but varied multiplier */
-function hashStr(s: string): number {
-  let h = 0;
-  for (let i = 0; i < s.length; i++) h = ((h << 5) - h + s.charCodeAt(i)) | 0;
-  return Math.abs(h);
+function formatMetricValue(v: number, unit: string): string {
+  if (unit === 'ms') return `${v.toFixed(1)}ms`;
+  if (unit === 'count') return v >= 1000 ? `${(v / 1000).toFixed(1)}k` : String(Math.round(v));
+  return `${v.toFixed(1)}%`;
 }
 
-function getFilterMultiplier(team: string, service: string, region: string, timeRange: string) {
-  // "All" means no filter → base multiplier 1.0
-  let factor = 1.0;
-
-  if (team !== 'All Teams') {
-    const seed = hashStr(team);
-    factor *= 0.4 + (seed % 80) / 100; // 0.40 – 1.19
-  }
-  if (service !== 'All Services') {
-    const seed = hashStr(service);
-    factor *= 0.5 + (seed % 70) / 100; // 0.50 – 1.19
-  }
-  if (region !== 'All Regions') {
-    const seed = hashStr(region);
-    factor *= 0.6 + (seed % 60) / 100; // 0.60 – 1.19
-  }
-  // Time range mostly affects how high the chart peaks go
-  if (timeRange === 'Last 7 Days') factor *= 1.05;
-  else if (timeRange === 'Last 30 Days') factor *= 1.15;
-  else if (timeRange === 'Last 90 Days') factor *= 1.25;
-
-  return Math.max(0.2, Math.min(factor, 1.6)); // clamp
-}
-
-const fallbackMetrics = [
-  { time: '0:00', value: 42 }, { time: '1:00', value: 38 }, { time: '2:00', value: 35 },
-  { time: '3:00', value: 32 }, { time: '4:00', value: 30 }, { time: '5:00', value: 35 },
-  { time: '6:00', value: 45 }, { time: '7:00', value: 58 }, { time: '8:00', value: 72 },
-  { time: '9:00', value: 68 }, { time: '10:00', value: 55 }, { time: '11:00', value: 62 },
-  { time: '12:00', value: 75 }, { time: '13:00', value: 70 }, { time: '14:00', value: 82 },
-  { time: '15:00', value: 78 }, { time: '16:00', value: 65 }, { time: '17:00', value: 58 },
-  { time: '18:00', value: 70 }, { time: '19:00', value: 85 }, { time: '20:00', value: 78 },
-  { time: '21:00', value: 65 }, { time: '22:00', value: 55 }, { time: '23:00', value: 48 },
-];
-
-/* Per-card wave profiles — gives each metric its own distinctive curve shape */
-const CARD_WAVE_PROFILES: Record<string, { amplitude: number; frequency: number; phase: number; baseline: number }> = {
-  'CPU Usage':     { amplitude: 18, frequency: 0.45, phase: 0,    baseline: 60 },
-  'Memory Usage':  { amplitude: 22, frequency: 0.35, phase: 1.2,  baseline: 70 },
-  'GPU Usage':     { amplitude: 25, frequency: 0.55, phase: 2.5,  baseline: 45 },
-  'Server Load':   { amplitude: 15, frequency: 0.40, phase: 3.8,  baseline: 55 },
-};
-
-function buildResourceCard(metric: MetricSummary | undefined, fallbackTitle: string, fallbackIcon: any, fallbackColor: string, multiplier = 1) {
-  const titleHash = hashStr(fallbackTitle);
-  const perCardVariation = 0.9 + (titleHash % 20) / 100;
-  const finalMult = multiplier * perCardVariation;
-  const wave = CARD_WAVE_PROFILES[fallbackTitle] || { amplitude: 15, frequency: 0.4, phase: 0, baseline: 55 };
+function buildLambdaCard(metric: LambdaMetricSummary | undefined, metricName: string) {
+  const config = LAMBDA_METRIC_CONFIG[metricName];
+  if (!config) return null;
 
   if (!metric || metric.data.length === 0) {
-    const values = fallbackMetrics.map((d, i) => {
-      // Primary wave: large smooth oscillation
-      const primary = Math.sin((i + wave.phase) * wave.frequency * Math.PI) * wave.amplitude;
-      // Secondary wave: smaller high-frequency ripple for texture
-      const secondary = Math.sin((i * 1.7 + wave.phase * 2) * 0.9) * (wave.amplitude * 0.35);
-      // Combine: base data + waves, shifted toward this card's baseline
-      const raw = wave.baseline + (d.value - 55) * 0.6 + primary + secondary;
-      return Math.max(8, Math.min(96, raw * finalMult));
-    });
-    const current = values[values.length - 1];
-    const peak = Math.max(...values);
-    const avg = values.reduce((a, b) => a + b, 0) / values.length;
-    const min = Math.min(...values);
-    const changeVal = current - avg;
     return {
-      title: fallbackTitle, subtitle: 'Last 24 hours', icon: fallbackIcon, color: fallbackColor,
-      value: `${current.toFixed(1)}%`,
-      change: `${changeVal >= 0 ? '+' : ''}${changeVal.toFixed(1)}%`,
-      changeType: changeVal >= 0 ? ('increase' as const) : ('decrease' as const),
-      data: fallbackMetrics.map((d, i) => {
-        const primary = Math.sin((i + wave.phase) * wave.frequency * Math.PI) * wave.amplitude;
-        const secondary = Math.sin((i * 1.7 + wave.phase * 2) * 0.9) * (wave.amplitude * 0.35);
-        const raw = wave.baseline + (d.value - 55) * 0.6 + primary + secondary;
-        return { ...d, value: Math.max(8, Math.min(96, raw * finalMult)) };
-      }),
-      stats: [{ label: 'Peak', value: `${peak.toFixed(1)}%` }, { label: 'Avg', value: `${avg.toFixed(1)}%` }, { label: 'Min', value: `${min.toFixed(1)}%` }],
+      title: config.title,
+      subtitle: 'Last 24 hours',
+      icon: config.icon,
+      color: config.color,
+      unit: config.unit,
+      value: '—',
+      change: '—',
+      changeType: 'increase' as const,
+      data: [],
+      stats: [
+        { label: 'Peak', value: '—' },
+        { label: 'Avg', value: '—' },
+        { label: 'Min', value: '—' },
+      ],
     };
   }
-  const currentVal = metric.current * finalMult;
-  const avgVal = metric.avg * finalMult;
-  const peakVal = metric.peak * finalMult;
-  const minVal = metric.min * finalMult;
-  const changeVal = currentVal - avgVal;
+
+  const changeVal = metric.current - metric.avg;
   return {
-    title: METRIC_CONFIG[metric.metric_name]?.title || metric.metric_name,
+    title: config.title,
     subtitle: 'Last 24 hours',
-    icon: METRIC_CONFIG[metric.metric_name]?.icon || Cpu,
-    color: METRIC_CONFIG[metric.metric_name]?.color || '#06b6d4',
-    value: `${currentVal.toFixed(1)}%`,
-    change: `${changeVal >= 0 ? '+' : ''}${changeVal.toFixed(1)}%`,
+    icon: config.icon,
+    color: config.color,
+    unit: config.unit,
+    value: formatMetricValue(metric.current, config.unit),
+    change: `${changeVal >= 0 ? '+' : ''}${formatMetricValue(Math.abs(changeVal), config.unit)}`,
     changeType: changeVal >= 0 ? ('increase' as const) : ('decrease' as const),
-    data: metric.data.map((d) => ({ ...d, value: Math.max(1, Math.min(99, d.value * finalMult)) })),
+    data: metric.data,
     stats: [
-      { label: 'Peak', value: `${peakVal.toFixed(1)}%` },
-      { label: 'Avg', value: `${avgVal.toFixed(1)}%` },
-      { label: 'Min', value: `${minVal.toFixed(1)}%` },
+      { label: 'Peak', value: formatMetricValue(metric.peak, config.unit) },
+      { label: 'Avg', value: formatMetricValue(metric.avg, config.unit) },
+      { label: 'Min', value: formatMetricValue(metric.min, config.unit) },
     ],
   };
 }
@@ -200,15 +135,13 @@ export default function Dashboard() {
   const [activeTab, setActiveTab] = useState('problems');
 
   // Investigation tab state
-  const [teams, setTeams] = useState<string[]>(FALLBACK_TEAMS);
-  const [services, setServices] = useState<string[]>(FALLBACK_SERVICES);
-  const [regions] = useState<string[]>(FALLBACK_REGIONS);
+  const [teams, setTeams] = useState<string[]>(['All Teams']);
+  const [services, setServices] = useState<string[]>(['All Services']);
   const [timeRanges] = useState<string[]>(FALLBACK_TIMERANGES);
   const [selectedTeam, setSelectedTeam] = useState('All Teams');
   const [selectedService, setSelectedService] = useState('All Services');
-  const [selectedRegion, setSelectedRegion] = useState('All Regions');
   const [selectedTimeRange, setSelectedTimeRange] = useState('Last 24h');
-  const [metricCards, setMetricCards] = useState<ReturnType<typeof buildResourceCard>[]>([]);
+  const [metricCards, setMetricCards] = useState<ReturnType<typeof buildLambdaCard>[]>([]);
 
   // Dashboard (Intelligence Workshop) tab state
   const [selectedInsight, setSelectedInsight] = useState<Insight | null>(null);
@@ -217,11 +150,8 @@ export default function Dashboard() {
   const [chatOpen, setChatOpen] = useState(false);
   const agentStream = useAgentStream();
 
-  // Convert live SSE events into insight objects, fall back to demo data
-  const insights = useMemo(() => {
-    const live = eventsToInsights(agentStream.events);
-    return live.length > 0 ? live : DEMO_INSIGHTS;
-  }, [agentStream.events]);
+  // Convert live SSE events into insight objects
+  const insights = useMemo(() => eventsToInsights(agentStream.events), [agentStream.events]);
 
   const totalSaving = useMemo(() => insights.reduce((s, i) => s + i.potential_saving, 0), [insights]);
 
@@ -232,50 +162,46 @@ export default function Dashboard() {
     }
   }, [insights, selectedInsight]);
 
-  // Fetch filters for Investigation tab — merge with fallbacks
+  // Fetch filters for Investigation tab from backend only
   useEffect(() => {
     fetchFilters()
       .then(({ teams: t, services: s }) => {
-        const mergedTeams = Array.from(new Set([...FALLBACK_TEAMS, ...t]));
-        const mergedServices = Array.from(new Set([...FALLBACK_SERVICES, ...s]));
-        setTeams(mergedTeams);
-        setServices(mergedServices);
+        setTeams(['All Teams', ...t]);
+        setServices(['All Services', ...s]);
       })
-      .catch(() => {
-        // keep fallbacks
-      });
+      .catch(() => {});
   }, []);
 
-  // Fetch metrics for Investigation tab — recompute when filters change
+  // Fetch Lambda metrics for Investigation tab
   useEffect(() => {
-    const multiplier = getFilterMultiplier(selectedTeam, selectedService, selectedRegion, selectedTimeRange);
+    const days = selectedTimeRange === 'Last 7 Days' ? 7
+      : selectedTimeRange === 'Last 30 Days' ? 30
+      : selectedTimeRange === 'Last 90 Days' ? 90
+      : 1;
 
-    fetchMetricsSummary(1)
+    fetchLambdaMetrics(days)
       .then((metrics) => {
-        const cpu = metrics.find((m) => m.metric_name === 'CPUUtilization');
-        const mem = metrics.find((m) => m.metric_name === 'MemoryUtilization');
-        const gpu = metrics.find((m) => m.metric_name === 'GPUUtilization');
-        const serverLoad = metrics.find((m) => !['CPUUtilization', 'MemoryUtilization', 'GPUUtilization'].includes(m.metric_name));
+        const invocations = metrics.find((m) => m.metric_name === 'Invocations');
+        const duration = metrics.find((m) => m.metric_name === 'Duration');
+        const errors = metrics.find((m) => m.metric_name === 'Errors');
         setMetricCards([
-          buildResourceCard(cpu, 'CPU Usage', Cpu, '#06b6d4', multiplier),
-          buildResourceCard(mem, 'Memory Usage', Activity, '#a855f7', multiplier),
-          buildResourceCard(gpu, 'GPU Usage', Database, '#3b82f6', multiplier),
-          buildResourceCard(serverLoad, 'Server Load', Server, '#f97316', multiplier),
+          buildLambdaCard(invocations, 'Invocations'),
+          buildLambdaCard(duration, 'Duration'),
+          buildLambdaCard(errors, 'Errors'),
         ]);
       })
       .catch(() => {
         setMetricCards([
-          buildResourceCard(undefined, 'CPU Usage', Cpu, '#06b6d4', multiplier),
-          buildResourceCard(undefined, 'Memory Usage', Activity, '#a855f7', multiplier),
-          buildResourceCard(undefined, 'GPU Usage', Database, '#3b82f6', multiplier),
-          buildResourceCard(undefined, 'Server Load', Server, '#f97316', multiplier),
+          buildLambdaCard(undefined, 'Invocations'),
+          buildLambdaCard(undefined, 'Duration'),
+          buildLambdaCard(undefined, 'Errors'),
         ]);
       });
 
     fetchDashboardSummary()
       .then(setDashboard)
       .catch((err) => console.error('Failed to fetch dashboard summary:', err));
-  }, [selectedTeam, selectedService, selectedRegion, selectedTimeRange]);
+  }, [selectedTeam, selectedService, selectedTimeRange]);
 
   return (
     <div className="flex h-screen bg-[#F5F5F7] text-zinc-800 font-sans overflow-hidden relative">
@@ -374,20 +300,21 @@ export default function Dashboard() {
                       </div>
                     </div>
 
-                    {/* Resource Cards Grid */}
-                    <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6 mb-12">
-                      {metricCards.map((card, i) => (
+                    {/* Lambda Metric Cards Grid */}
+                    <div className="grid grid-cols-1 md:grid-cols-3 gap-6 mb-12">
+                      {metricCards.filter(Boolean).map((card, i) => (
                         <ResourceCard
                           key={i}
-                          title={card.title}
-                          subtitle={card.subtitle}
-                          value={card.value}
-                          change={card.change}
-                          changeType={card.changeType}
-                          icon={card.icon}
-                          color={card.color}
-                          data={card.data}
-                          stats={card.stats}
+                          title={card!.title}
+                          subtitle={card!.subtitle}
+                          value={card!.value}
+                          change={card!.change}
+                          changeType={card!.changeType}
+                          icon={card!.icon}
+                          color={card!.color}
+                          data={card!.data}
+                          stats={card!.stats}
+                          unit={card!.unit}
                         />
                       ))}
                     </div>

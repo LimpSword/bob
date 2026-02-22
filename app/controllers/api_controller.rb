@@ -192,6 +192,40 @@ class ApiController < ApplicationController
     render json: summary
   end
 
+  # GET /api/lambda_metrics?days=1
+  def lambda_metrics
+    since = (params[:days] || 1).to_i.days.ago
+    metrics = CloudwatchMetric.where("timestamp >= ?", since)
+                              .where(namespace: "AWS/Lambda")
+
+    groups = {}
+    metrics.find_each do |m|
+      key = "#{m.metric_name}__#{m.stat}"
+      groups[key] ||= { metric_name: m.metric_name, stat: m.stat, data_points: [], values: [] }
+      hour = m.timestamp.strftime("%H:00")
+      groups[key][:data_points] << { time: hour, value: m.value.to_f.round(2) }
+      groups[key][:values] << m.value.to_f
+    end
+
+    summary = groups.map do |_key, group|
+      values = group[:values]
+      data = group[:data_points].sort_by { |d| d[:time] }.last(24)
+      current = data.last&.dig(:value) || 0
+
+      {
+        metric_name: group[:metric_name],
+        stat: group[:stat],
+        current: current,
+        peak: values.max&.round(2) || 0,
+        avg: values.empty? ? 0 : (values.sum / values.size).round(2),
+        min: values.min&.round(2) || 0,
+        data: data
+      }
+    end
+
+    render json: summary
+  end
+
   # GET /api/filters
   def filters
     teams = ResourceTag.where(tag_key: 'Team').distinct.pluck(:tag_value).compact.sort

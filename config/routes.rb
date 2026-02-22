@@ -31,6 +31,7 @@ Rails.application.routes.draw do
     get "resources", to: "api#resources"
     get "dashboard_summary", to: "api#dashboard_summary"
     get "metrics_summary", to: "api#metrics_summary"
+    get "lambda_metrics", to: "api#lambda_metrics"
     get "filters", to: "api#filters"
   end
 

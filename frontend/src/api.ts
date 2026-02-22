@@ -51,3 +51,22 @@ export function fetchResourceTags(params?: Record<string, string>) {
 export function fetchFilters(): Promise<{ teams: string[]; services: string[] }> {
   return fetchJson('/api/filters');
 }
+
+export interface LambdaMetricPoint {
+  time: string;
+  value: number;
+}
+
+export interface LambdaMetricSummary {
+  metric_name: string;
+  stat: string;
+  current: number;
+  peak: number;
+  avg: number;
+  min: number;
+  data: LambdaMetricPoint[];
+}
+
+export function fetchLambdaMetrics(days = 1): Promise<LambdaMetricSummary[]> {
+  return fetchJson(`/api/lambda_metrics?days=${days}`);
+}
