@@ -48,6 +48,7 @@ def _get_daily_costs(service: str = "", resource_id: str = "", days: int = 30) -
 
 @tool
 def forecast_costs(service: str = "", resource_id: str = "", days_history: int = 14, days_ahead: int = 7, model_size: str = "tiny") -> str:
+    """Forecast future cloud costs using Amazon Chronos time series model."""
     history = _get_daily_costs(service, resource_id, days_history)
     if len(history) < 3:
         return json.dumps({"error": "Not enough historical data for forecasting (need at least 3 days)"})
@@ -95,6 +96,7 @@ def forecast_costs(service: str = "", resource_id: str = "", days_history: int =
 
 @tool
 def compare_forecasts(service: str = "", days_history: int = 14, days_ahead: int = 7) -> str:
+    """Compare cost forecasts from Chronos tiny and small models."""
     history = _get_daily_costs(service, "", days_history)
     if len(history) < 3:
         return json.dumps({"error": "Not enough historical data"})

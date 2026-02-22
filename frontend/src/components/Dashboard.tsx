@@ -14,6 +14,7 @@ import { ResourceCard } from './ResourceCards';
 import { AIMonitorPanel } from './AIMonitorPanel';
 import { AIChat } from './AIChat';
 import { FindingDetailModal } from './FindingDetailModal';
+import { SpendTrendChart, ServiceBreakdownChart, AnomaliesBySeverityChart } from './Charts';
 import { motion, AnimatePresence } from 'motion/react';
 import { fetchDashboardSummary, fetchLambdaMetrics, fetchFilters } from '../api';
 import type { LambdaMetricSummary } from '../api';
@@ -196,8 +197,6 @@ export default function Dashboard() {
         <div className="absolute inset-0 noise-overlay" />
       </div>
 
-      <Sidebar />
-
       <main className="flex-1 flex flex-col overflow-hidden relative z-10">
         {/* Header */}
         <header className="h-16 border-b border-zinc-200 flex items-center justify-between px-8 bg-white/80 backdrop-blur-xl z-20">
@@ -257,6 +256,32 @@ export default function Dashboard() {
                   />
                 ))}
               </div>
+
+              {/* Cost & Anomaly Charts */}
+              {dashboard && (
+                <div className="grid grid-cols-1 lg:grid-cols-3 gap-6 mb-12">
+                  {/* Cost Over Time */}
+                  <div className="bg-white border border-zinc-200 rounded-2xl p-6 shadow-sm">
+                    <h3 className="text-sm font-bold text-zinc-900 mb-1">Cost Over Time</h3>
+                    <p className="text-[10px] text-zinc-500 font-medium uppercase tracking-wider mb-4">Daily spend</p>
+                    <SpendTrendChart data={dashboard.daily_spend} />
+                  </div>
+
+                  {/* Cost by Service */}
+                  <div className="bg-white border border-zinc-200 rounded-2xl p-6 shadow-sm">
+                    <h3 className="text-sm font-bold text-zinc-900 mb-1">Cost by Service</h3>
+                    <p className="text-[10px] text-zinc-500 font-medium uppercase tracking-wider mb-4">Breakdown</p>
+                    <ServiceBreakdownChart data={dashboard.service_spend} />
+                  </div>
+
+                  {/* Anomalies Timeline */}
+                  <div className="bg-white border border-zinc-200 rounded-2xl p-6 shadow-sm">
+                    <h3 className="text-sm font-bold text-zinc-900 mb-1">Anomalies</h3>
+                    <p className="text-[10px] text-zinc-500 font-medium uppercase tracking-wider mb-4">By severity</p>
+                    <AnomaliesBySeverityChart data={dashboard.anomalies} />
+                  </div>
+                </div>
+              )}
 
               {/* AI Monitor Panel — Full Width */}
               <div className="h-[500px] mb-8">
