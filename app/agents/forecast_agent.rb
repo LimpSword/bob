@@ -29,8 +29,6 @@ class ForecastAgent
     - Compare to historical averages
     - IMPORTANT: After getting forecast results, call generate_chart with chart_type='forecast' and pass the forecast JSON in the title parameter to visualize the prediction
 
-    IMPORTANT: Never call the same tool with the same arguments more than once. If a query returns no data, that data is not available — move on.
-
     Always respond in the same language as the user's query.
   PROMPT
 

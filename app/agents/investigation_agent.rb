@@ -37,8 +37,6 @@ class InvestigationAgent
     6. Use query_resource_tags to understand what team/env is affected
     7. Build a timeline: commit → deploy → spike → errors
 
-    IMPORTANT: Never call the same tool with the same arguments more than once. If a query returns no data, that data is not available — move on.
-
     Always respond in the same language as the user's query.
     Be specific: cite commit SHAs, authors, timestamps, and error messages.
   PROMPT

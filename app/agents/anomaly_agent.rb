@@ -29,10 +29,6 @@ class AnomalyAgent
     6. Only flag anomalies backed by ACTUAL numbers — never flag missing data or instrumentation gaps
     7. Use generate_chart to visualize anomalies when relevant
 
-    IMPORTANT: Never call the same tool with the same arguments more than once.
-    If a query returns no data for a specific metric, that metric is not available — move on and work with the data you have.
-    Do NOT retry queries hoping for different results.
-
     Always respond in the same language as the user's query.
     Be precise with numbers and percentages. Mention specific resource IDs and dates.
     When you show charts, include the raw chart output in your response — the frontend will render it.
