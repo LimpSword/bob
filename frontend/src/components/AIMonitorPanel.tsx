@@ -31,10 +31,10 @@ const AGENT_STEPS = [
 function stepIndexFromStatus(content: string | null | undefined): number | null {
   if (!content) return null;
   const lower = content.toLowerCase();
-  if (lower.includes('anomaly')) return 0;
+  if (lower.includes('anomaly') || lower.includes('anomali')) return 0;
   if (lower.includes('forecast')) return 1;
   if (lower.includes('recommend') || lower.includes('analys')) return 2;
-  if (lower.includes('insight') || lower.includes('complete')) return 3;
+  if (lower.includes('insight') || lower.includes('complete') || lower.includes('concluded') || lower.includes('pr created')) return 3;
   return null;
 }
 
@@ -254,7 +254,17 @@ function ThinkingStepItem({ step }: { step: ThinkingStep; key?: React.Key }) {
 }
 
 export function AIMonitorPanel({ events, thinkingSteps, activeStep, toolSteps, findingsCount, isConnected, isCycleActive }: AIMonitorPanelProps) {
-  const stepIdx = stepIndexFromStatus(activeStep);
+  // Use state to keep the active step highlighted even when intermediate status messages (like "Querying...") don't map to a step
+  const [stickyStepIdx, setStickyStepIdx] = React.useState<number | null>(null);
+
+  useEffect(() => {
+    const idx = stepIndexFromStatus(activeStep);
+    if (idx !== null) {
+      setStickyStepIdx(idx);
+    }
+  }, [activeStep]);
+
+  const stepIdx = stickyStepIdx;
   const totalFindings = findingsCount.anomalies + findingsCount.forecasts + findingsCount.recommendations;
   const thinkingFeedRef = useRef<HTMLDivElement>(null);
 
