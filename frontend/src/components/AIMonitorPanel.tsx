@@ -128,11 +128,11 @@ function RecommendationCard({ data }: { data: RecommendationFinding }) {
 function PrCard({ data }: { data: PrFinding }) {
   return (
     <div className="flex items-start gap-3">
-      <GitPullRequest className="w-4 h-4 mt-0.5 flex-shrink-0 text-emerald-400" />
+      <GitPullRequest className="w-4 h-4 mt-0.5 flex-shrink-0 text-emerald-500" />
       <div className="flex-1 min-w-0">
         <div className="flex items-center gap-2 mb-0.5">
-          <span className="text-xs font-bold text-zinc-200 truncate">{data.title || `PR #${data.pr_number}`}</span>
-          <span className="text-[9px] px-1.5 py-0.5 rounded bg-emerald-500/10 text-emerald-400 font-bold uppercase tracking-tighter flex-shrink-0">
+          <span className="text-xs font-bold text-zinc-800 truncate">{data.title || `PR #${data.pr_number}`}</span>
+          <span className="text-[9px] px-1.5 py-0.5 rounded bg-emerald-50 text-emerald-600 border border-emerald-200 font-bold uppercase tracking-tighter flex-shrink-0">
             Fix submitted
           </span>
         </div>
@@ -141,7 +141,7 @@ function PrCard({ data }: { data: PrFinding }) {
             href={data.pr_url}
             target="_blank"
             rel="noopener noreferrer"
-            className="text-[10px] text-purple-400 hover:text-purple-300 underline underline-offset-2 inline-block"
+            className="text-[10px] text-violet-600 hover:text-violet-500 underline underline-offset-2 inline-block"
           >
             PR #{data.pr_number} — View on GitHub
           </a>
@@ -200,7 +200,7 @@ function EventCard({ event }: { event: AgentEvent; key?: React.Key }) {
 
   if (event.type === 'pr' && event.data) {
     return (
-      <div className="p-3 bg-emerald-500/[0.03] rounded-xl border border-emerald-500/15 hover:bg-emerald-500/[0.05] transition-all animate-in fade-in slide-in-from-top-2 duration-500">
+      <div className="p-3 bg-emerald-50/50 rounded-xl border border-emerald-100 hover:bg-emerald-50 transition-all animate-in fade-in slide-in-from-top-2 duration-500">
         <PrCard data={event.data as PrFinding} />
         {time && (
           <div className="flex items-center gap-1 text-[9px] text-zinc-700 font-bold mt-2 ml-7">
@@ -235,11 +235,11 @@ function ThinkingStepItem({ step }: { step: ThinkingStep; key?: React.Key }) {
     pr_created: <GitPullRequest className="w-3 h-3 text-purple-400" />,
   };
   const textColor: Record<string, string> = {
-    start: 'text-indigo-300 font-semibold',
-    investigating: 'text-zinc-400',
-    found: 'text-emerald-300',
-    insight: 'text-amber-300 font-medium',
-    pr_created: 'text-purple-300 font-medium',
+    start: 'text-indigo-600 font-semibold',
+    investigating: 'text-zinc-500',
+    found: 'text-emerald-600',
+    insight: 'text-amber-600 font-medium',
+    pr_created: 'text-purple-600 font-medium',
   };
 
   return (
@@ -248,7 +248,7 @@ function ThinkingStepItem({ step }: { step: ThinkingStep; key?: React.Key }) {
       <span className={cn('text-[11px] leading-relaxed flex-1', textColor[step.action] || textColor.investigating)}>
         {step.content}
       </span>
-      <span className="text-[9px] text-zinc-700 flex-shrink-0 mt-0.5 tabular-nums">{step.time}</span>
+      <span className="text-[9px] text-zinc-400 flex-shrink-0 mt-0.5 tabular-nums">{step.time}</span>
     </div>
   );
 }
@@ -267,14 +267,14 @@ export function AIMonitorPanel({ events, thinkingSteps, activeStep, toolSteps, f
 
   return (
     <div className="flex flex-col h-full">
-      {/* Single unified card — AI Live Surveillance with embedded pipeline */}
+      {/* Single unified card — AI Findings Feed with embedded pipeline */}
       <div className="flex-1 glass-card rounded-2xl p-6 flex flex-col overflow-hidden relative">
         {/* Header with inline pipeline steps */}
         <div className="flex items-center justify-between mb-5">
           <div className="flex items-center gap-4">
             <h3 className="text-sm font-bold text-zinc-900 flex items-center gap-2 flex-shrink-0">
               <ShieldCheck className="w-4 h-4 text-emerald-500" />
-              AI Live Surveillance
+              AI Findings Feed
             </h3>
 
             {/* Pipeline steps — inline beside title */}
