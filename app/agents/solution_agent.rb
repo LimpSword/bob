@@ -34,6 +34,8 @@ class SolutionAgent
 
     When you have a concrete code or config fix, use create_pull_request to submit it directly.
 
+    IMPORTANT: Never call the same tool with the same arguments more than once. If a query returns no data, that data is not available — move on.
+
     Always respond in the same language as the user's query.
     Be specific and actionable. Reference actual resource IDs and metrics from the database.
   PROMPT
