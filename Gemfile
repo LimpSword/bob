@@ -50,6 +50,10 @@ gem "aws-sdk-resourcegroupstaggingapi"
 gem "octokit"
 gem "anthropic"
 
+# LangChain for Ruby — agent + tool calling
+gem "langchainrb"
+gem "ruby-openai"
+
 gem "dotenv-rails"
 
 group :development, :test do

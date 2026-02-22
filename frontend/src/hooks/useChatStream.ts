@@ -8,6 +8,9 @@ export interface ChatMessage {
 
 const CHART_PREFIX = '%%CHART%%';
 
+// Persistent session ID for conversation memory
+const SESSION_ID = crypto.randomUUID();
+
 export function useChatStream() {
   const [messages, setMessages] = useState<ChatMessage[]>([
     {
@@ -37,7 +40,7 @@ export function useChatStream() {
       const res = await fetch('/chat', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ message: text }),
+        body: JSON.stringify({ message: text, session_id: SESSION_ID }),
         signal: controller.signal,
       });
 

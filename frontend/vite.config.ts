@@ -23,11 +23,11 @@ export default defineConfig(({mode}) => {
           changeOrigin: true,
         },
         '/stream': {
-          target: 'http://localhost:8000',
+          target: 'http://localhost:3000',
           changeOrigin: true,
         },
         '/chat': {
-          target: 'http://localhost:8000',
+          target: 'http://localhost:3000',
           changeOrigin: true,
         },
       },

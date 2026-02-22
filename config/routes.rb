@@ -12,6 +12,12 @@ Rails.application.routes.draw do
   post "resource_tags/sync", to: "resource_tags#create"
   post "github/pull_requests", to: "pull_requests#create"
 
+  # Agent chat (SSE streaming) — replaces Python FastAPI /chat
+  post "chat", to: "chat#create"
+
+  # Background analysis alerts (SSE) — replaces Python FastAPI /stream/alerts
+  get "stream/alerts", to: "stream#alerts"
+
   scope "api" do
     get "costs",     to: "api#costs"
     get "metrics",   to: "api#metrics"
