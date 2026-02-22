@@ -95,8 +95,6 @@ export interface LogsRecentResponse {
   server_time: string;
 }
 
-// --- Agent SSE Event Types ---
-
 export interface RootCauseData {
   summary: string;
   evidence: { type: string; description: string; details: string }[];

@@ -45,7 +45,6 @@ function getServiceIcon(service: string) {
   return key ? SERVICE_ICONS[key] : SERVICE_ICONS.default;
 }
 
-/** Convert raw SSE events into Insight objects */
 export function eventsToInsights(events: AgentEvent[]): Insight[] {
   const insights: Insight[] = [];
   let counter = 0;
@@ -109,7 +108,6 @@ export function eventsToInsights(events: AgentEvent[]): Insight[] {
     }
   }
 
-  // Sort by saving potential (descending)
   return insights.sort((a, b) => b.potential_saving - a.potential_saving);
 }
 

@@ -1,5 +1,3 @@
-"""Cost forecasting tools using Chronos (Amazon) time series models."""
-
 import os
 import json
 import sqlite3
@@ -14,10 +12,7 @@ from dotenv import load_dotenv
 load_dotenv()
 
 DB_PATH = os.getenv("DB_PATH", "./storage/development.sqlite3")
-
-# Lazy-loaded models
 _models: dict[str, ChronosPipeline] = {}
-
 
 def _get_model(size: str = "tiny") -> ChronosPipeline:
     if size not in _models:
@@ -27,7 +22,6 @@ def _get_model(size: str = "tiny") -> ChronosPipeline:
             dtype=torch.float32,
         )
     return _models[size]
-
 
 def _get_daily_costs(service: str = "", resource_id: str = "", days: int = 30) -> list[dict]:
     conn = sqlite3.connect(f"file:{DB_PATH}?mode=ro", uri=True)
@@ -52,21 +46,8 @@ def _get_daily_costs(service: str = "", resource_id: str = "", days: int = 30) -
     conn.close()
     return rows
 
-
 @tool
 def forecast_costs(service: str = "", resource_id: str = "", days_history: int = 14, days_ahead: int = 7, model_size: str = "tiny") -> str:
-    """Forecast future cloud costs using the Chronos time series model.
-
-    Args:
-        service: Service to forecast (e.g. 'ec2', 'lambda'). Empty = all services combined.
-        resource_id: Specific resource ID. Empty = all resources for the service.
-        days_history: Number of days of historical data to use (default 14).
-        days_ahead: Number of days to forecast (default 7).
-        model_size: Chronos model size — 'tiny' (fast) or 'small' (more accurate).
-
-    Returns:
-        JSON with historical data, forecast with confidence intervals, and trend analysis.
-    """
     history = _get_daily_costs(service, resource_id, days_history)
     if len(history) < 3:
         return json.dumps({"error": "Not enough historical data for forecasting (need at least 3 days)"})
@@ -76,8 +57,6 @@ def forecast_costs(service: str = "", resource_id: str = "", days_history: int =
 
     pipeline = _get_model(model_size)
     forecast = pipeline.predict(context, prediction_length=days_ahead, num_samples=20)
-    # forecast shape: (1, num_samples, prediction_length)
-
     forecast_np = forecast[0].numpy()
     median = np.median(forecast_np, axis=0)
     p10 = np.percentile(forecast_np, 10, axis=0)
@@ -114,19 +93,8 @@ def forecast_costs(service: str = "", resource_id: str = "", days_history: int =
     }
     return json.dumps(result, default=str)
 
-
 @tool
 def compare_forecasts(service: str = "", days_history: int = 14, days_ahead: int = 7) -> str:
-    """Compare cost forecasts between Chronos tiny and small models.
-
-    Args:
-        service: Service to forecast (e.g. 'ec2', 'lambda'). Empty = all.
-        days_history: Days of historical data to use.
-        days_ahead: Days to forecast ahead.
-
-    Returns:
-        JSON comparing predictions from both models with confidence intervals.
-    """
     history = _get_daily_costs(service, "", days_history)
     if len(history) < 3:
         return json.dumps({"error": "Not enough historical data"})

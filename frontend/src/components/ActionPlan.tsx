@@ -103,7 +103,6 @@ function buildActionPlan(insight: Insight): ActionPlanData {
     };
   }
 
-  // Generic plan
   return {
     title: `Optimize ${insight.service} Usage`,
     estimated_saving: insight.potential_saving,

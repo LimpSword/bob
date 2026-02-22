@@ -34,7 +34,6 @@ function stepIndexFromStatus(content: string | null | undefined): number | null 
   if (lower.includes('anomaly') || lower.includes('anomali')) return 0;
   if (lower.includes('forecast')) return 1;
   if (lower.includes('recommend') || lower.includes('analys')) return 2;
-  // Trigger 'Insights' step on explicit insight messages or final conclusions
   if (lower.includes('insight') || lower.includes('complete') || lower.includes('concluded') || lower.includes('pr created')) return 3;
   return null;
 }
@@ -105,7 +104,6 @@ function RecommendationCard({ data }: { data: RecommendationFinding }) {
     data.priority === 'medium' ? 'bg-amber-50 text-amber-600 border border-amber-200' :
     'bg-blue-50 text-blue-600 border border-blue-200';
 
-  // Check if action contains a PR URL
   const prMatch = data.action?.match(/https:\/\/github\.com\/[^/]+\/[^/]+\/pull\/(\d+)/);
   const prUrl = prMatch ? prMatch[0] : null;
   const prNumber = prMatch ? prMatch[1] : null;
@@ -201,7 +199,6 @@ function EventCard({ event, onClick }: { event: AgentEvent; key?: React.Key; onC
   }
 
   if (event.type === 'pr' && event.data) {
-    // Hidden as per user request (merged into RecommendationCard)
     return null; 
   }
 
@@ -247,7 +244,6 @@ function ThinkingStepItem({ step }: { step: ThinkingStep; key?: React.Key }) {
 }
 
 export function AIMonitorPanel({ events, thinkingSteps, activeStep, toolSteps, findingsCount, isConnected, isCycleActive, onFindingClick }: AIMonitorPanelProps) {
-  // Use state to keep the active step highlighted even when intermediate status messages (like "Querying...") don't map to a step
   const [stickyStepIdx, setStickyStepIdx] = React.useState<number | null>(null);
 
   useEffect(() => {
@@ -255,15 +251,12 @@ export function AIMonitorPanel({ events, thinkingSteps, activeStep, toolSteps, f
     if (idx !== null) {
       setStickyStepIdx(idx);
     }
-    // If we're starting a fresh cycle (e.g. step 0), we definitely update.
-    // If activeStep becomes null (cycle complete), we keep the last index (3) to show completion state.
   }, [activeStep]);
 
   const stepIdx = stickyStepIdx;
   const totalFindings = findingsCount.anomalies + findingsCount.forecasts + findingsCount.recommendations;
   const thinkingFeedRef = useRef<HTMLDivElement>(null);
 
-  // Auto-scroll thinking feed to bottom
   useEffect(() => {
     if (thinkingFeedRef.current) {
       thinkingFeedRef.current.scrollTop = thinkingFeedRef.current.scrollHeight;

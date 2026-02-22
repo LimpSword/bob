@@ -26,8 +26,6 @@ import { cn } from '../lib/utils';
 import type { Insight } from './InsightsList';
 import type { ThinkingStep } from '../types';
 
-// ---- Evidence Types ----
-
 interface MetricEvidence {
   kind: 'metric';
   label: string;
@@ -61,11 +59,9 @@ interface CostEvidence {
 
 type Evidence = MetricEvidence | CodeEvidence | LogEvidence | CostEvidence;
 
-// Generate evidence chain from insight data
 function buildEvidenceChain(insight: Insight): Evidence[] {
   const chain: Evidence[] = [];
 
-  // Metric evidence
   const detectedTime = new Date(insight.detected_at);
   const chartData = Array.from({ length: 12 }, (_, i) => ({
     time: `${String((detectedTime.getHours() - 11 + i + 24) % 24).padStart(2, '0')}:00`,
@@ -83,7 +79,6 @@ function buildEvidenceChain(insight: Insight): Evidence[] {
     chartData,
   });
 
-  // Code evidence (if related resources available)
   if (insight.related_resources.length > 0) {
     const prTime = new Date(detectedTime.getTime() - 30 * 60 * 1000);
     chain.push({
@@ -96,7 +91,6 @@ function buildEvidenceChain(insight: Insight): Evidence[] {
     });
   }
 
-  // Log evidence
   const logTime = new Date(detectedTime.getTime() + 5 * 60 * 1000);
   chain.push({
     kind: 'log',
@@ -108,7 +102,6 @@ function buildEvidenceChain(insight: Insight): Evidence[] {
     ],
   });
 
-  // Cost evidence
   const costTime = new Date(detectedTime.getTime() + 10 * 60 * 1000);
   chain.push({
     kind: 'cost',

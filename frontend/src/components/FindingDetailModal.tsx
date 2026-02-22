@@ -202,7 +202,6 @@ function ActionPlanSection({ actionPlan }: { actionPlan: ActionPlanData }) {
         </div>
       </div>
 
-      {/* EU AI Act notice */}
       <div className="flex items-start gap-2.5 p-3 bg-blue-50 rounded-xl border border-blue-200 mt-4">
         <ShieldCheck className="w-4 h-4 text-blue-500 flex-shrink-0 mt-0.5" />
         <div>
@@ -245,10 +244,8 @@ export function FindingDetailModal({ event, onClose }: FindingDetailModalProps) 
       className="fixed inset-0 z-50 flex items-center justify-center"
       onClick={onClose}
     >
-      {/* Backdrop */}
       <div className="absolute inset-0 bg-black/30 backdrop-blur-sm" />
 
-      {/* Modal content */}
       <motion.div
         initial={{ opacity: 0, y: 20, scale: 0.97 }}
         animate={{ opacity: 1, y: 0, scale: 1 }}
@@ -289,7 +286,6 @@ export function FindingDetailModal({ event, onClose }: FindingDetailModalProps) 
           </button>
         </div>
 
-        {/* Scrollable content */}
         <div className="flex-1 overflow-y-auto custom-scrollbar px-6 py-5 space-y-6">
           {/* Root Cause */}
           {data?.root_cause ? (
@@ -298,10 +294,7 @@ export function FindingDetailModal({ event, onClose }: FindingDetailModalProps) 
             <LoadingPlaceholder label="Investigating root cause..." />
           )}
 
-          {/* Divider */}
           <div className="border-t border-zinc-100" />
-
-          {/* Action Plan */}
           {data?.action_plan ? (
             <ActionPlanSection actionPlan={data.action_plan} />
           ) : (

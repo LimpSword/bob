@@ -21,8 +21,6 @@ import type { LambdaMetricSummary } from '../api';
 import { useAgentStream } from '../hooks/useAgentStream';
 import type { AgentEvent, DashboardSummary } from '../types';
 
-/* ─── helpers for Investigation tab ─── */
-
 const LAMBDA_METRIC_CONFIG: Record<string, { title: string; icon: any; color: string; unit: '%' | 'ms' | 'count' }> = {
   Invocations: { title: 'Invocations', icon: Zap, color: '#06b6d4', unit: 'count' },
   Duration: { title: 'Duration (Latency)', icon: Activity, color: '#a855f7', unit: 'ms' },
@@ -125,10 +123,7 @@ function CustomSelect({ value, onChange, options, minWidth = 'min-w-32' }: {
   );
 }
 
-/* ─── Main Dashboard ─── */
-
 export default function Dashboard() {
-  // Investigation tab state
   const [teams, setTeams] = useState<string[]>(['All Teams']);
   const [services, setServices] = useState<string[]>(['All Services']);
   const [timeRanges] = useState<string[]>(FALLBACK_TIMERANGES);
@@ -143,13 +138,11 @@ export default function Dashboard() {
   const [chatOpen, setChatOpen] = useState(false);
   const agentStream = useAgentStream();
 
-  // Keep selectedFinding in sync when its event gets enriched with root_cause/action_plan
   const enrichedFinding = useMemo(() => {
     if (!selectedFinding) return null;
     return agentStream.events.find((evt) => evt.id === selectedFinding.id) || selectedFinding;
   }, [selectedFinding, agentStream.events]);
 
-  // Fetch filters for Investigation tab from backend only
   useEffect(() => {
     fetchFilters()
       .then(({ teams: t, services: s }) => {
@@ -159,7 +152,6 @@ export default function Dashboard() {
       .catch(() => {});
   }, []);
 
-  // Fetch Lambda metrics for Investigation tab
   useEffect(() => {
     const days = selectedTimeRange === 'Last 7 Days' ? 7
       : selectedTimeRange === 'Last 30 Days' ? 30

@@ -9,10 +9,8 @@ import type { Recommendation } from '../types';
 
 let Plot: React.ComponentType<any> | null = null;
 try {
-  // Dynamically import Plotly only if available
   Plot = require('react-plotly.js').default;
 } catch {
-  // react-plotly.js not installed — chart rendering disabled
 }
 
 function PlotlyChart({ chartData }: { chartData: unknown }) {

@@ -22,7 +22,6 @@ export function Recommendations({ data, liveRecommendations }: RecommendationsPr
       .catch((err) => console.error('Failed to fetch recommendations:', err));
   }, [data]);
 
-  // Merge live recommendations from the agent stream
   useEffect(() => {
     if (!liveRecommendations || liveRecommendations.length === 0) return;
     setRecommendations((prev) => {
@@ -36,7 +35,6 @@ export function Recommendations({ data, liveRecommendations }: RecommendationsPr
         savings: lr.savings_usd,
         service: 'Agent',
       }));
-      // Deduplicate by title
       const existingTitles = new Set(prev.map((r) => r.title));
       const newOnes = liveAsRecs.filter((r) => !existingTitles.has(r.title));
       return [...newOnes, ...prev];

@@ -1,9 +1,3 @@
-"""FastAPI micro-service — ML forecasting only (Chronos + Lag-Llama).
-
-All agent logic, chat, background analysis, and SSE streaming are now handled by Rails.
-This service only exposes /forecast/* endpoints called by Ruby's ForecastTools.
-"""
-
 import json
 import logging
 
@@ -16,10 +10,7 @@ from tools.llag_lama_tool import forecast_with_lagllama as _forecast_lagllama
 logging.basicConfig(level=logging.INFO)
 logger = logging.getLogger("bill-or-bob-ml")
 
-app = FastAPI(title="Bill or Bob — ML Forecast Service")
-
-
-# --- Request models ---
+app = FastAPI(title="Bill - ML Forecast Service")
 
 class ForecastCostsRequest(BaseModel):
     service: str = ""
@@ -28,23 +19,17 @@ class ForecastCostsRequest(BaseModel):
     days_ahead: int = 7
     model_size: str = "tiny"
 
-
 class CompareForecastsRequest(BaseModel):
     service: str = ""
     days_history: int = 14
     days_ahead: int = 7
 
-
 class LagLlamaRequest(BaseModel):
     history_values: str
     horizon: int = 7
 
-
-# --- Endpoints ---
-
 @app.post("/forecast/costs")
 async def forecast_costs(req: ForecastCostsRequest):
-    """Run Chronos time series forecast."""
     result = _forecast_costs.invoke({
         "service": req.service,
         "resource_id": req.resource_id,
@@ -60,7 +45,6 @@ async def forecast_costs(req: ForecastCostsRequest):
 
 @app.post("/forecast/compare")
 async def compare_forecasts(req: CompareForecastsRequest):
-    """Compare Chronos tiny vs small model forecasts."""
     result = _compare_forecasts.invoke({
         "service": req.service,
         "days_history": req.days_history,
@@ -71,16 +55,13 @@ async def compare_forecasts(req: CompareForecastsRequest):
     except (json.JSONDecodeError, TypeError):
         return {"result": result}
 
-
 @app.post("/forecast/lagllama")
 async def forecast_lagllama(req: LagLlamaRequest):
-    """Run Lag-Llama probabilistic forecast."""
     result = _forecast_lagllama.invoke({
         "history_values": req.history_values,
         "horizon": req.horizon,
     })
     return {"result": result}
-
 
 @app.get("/health")
 async def health():

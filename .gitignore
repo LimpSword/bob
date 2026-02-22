@@ -43,3 +43,4 @@ bobvenv/
 # Ruby vendor bundle
 /vendor/bundle
 
+frontend/node_modules/

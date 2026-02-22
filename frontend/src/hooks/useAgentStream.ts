@@ -69,7 +69,6 @@ export function useAgentStream() {
               setIsCycleActive(true);
               addThinkingStep(action, content);
 
-              // Also update activeStep + toolSteps for the pipeline bar
               setActiveStep(content);
               if (content) {
                 setToolSteps((prev) => [...prev, content].slice(-8));
@@ -77,7 +76,6 @@ export function useAgentStream() {
               break;
             }
 
-            // Backward compat: handle old 'status' events the same way
             case 'status':
               setIsCycleActive(true);
               setActiveStep(parsed.content || null);
@@ -113,7 +111,6 @@ export function useAgentStream() {
               break;
 
             case 'finding_enriched':
-              // Update existing anomaly event with enriched data (root_cause + action_plan)
               if (parsed.data) {
                 const enrichedData = parsed.data as AnomalyFinding;
                 setEvents((prev) =>
@@ -147,7 +144,6 @@ export function useAgentStream() {
               break;
           }
         } catch {
-          // ignore unparseable messages
         }
       };
 
