@@ -19,7 +19,7 @@ class SlackTools
     property :severity, type: "string", description: "One of 'critical', 'high', 'medium', 'low'. Default 'high'.", required: false
   end
 
-  def send_slack_alert(title:, message:, severity: "high")
+  def send_slack_alert(title:, message:, severity: "high", **)
     webhook_url = ENV["SLACK_WEBHOOK_URL"]
     return "Slack webhook not configured" if webhook_url.blank?
 

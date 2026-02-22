@@ -111,9 +111,9 @@ class InvestigationAgent
   end
 
   def self.llm
-    Langchain::LLM::Anthropic.new(
-      api_key: ENV["ANTHROPIC_API_KEY"],
-      default_options: { chat_model: ENV.fetch("LLM_MODEL", "claude-haiku-4-5-20251001"), temperature: 0.0 }
+    Langchain::LLM::GoogleGemini.new(
+      api_key: ENV["GEMINI_API_KEY"],
+      default_options: { chat_model: ENV.fetch("LLM_MODEL", "gemini-2.0-flash"), temperature: 0.0 }
     )
   end
 end

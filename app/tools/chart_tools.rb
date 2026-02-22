@@ -17,7 +17,7 @@ class ChartTools
     property :title, type: "string", description: "Chart title. For 'forecast' type, pass the forecast JSON data here.", required: false
   end
 
-  def generate_chart(chart_type:, service: nil, resource_id: nil, days: 14, title: nil)
+  def generate_chart(chart_type:, service: nil, resource_id: nil, days: 14, title: nil, **)
     case chart_type
     when "cost_timeline" then cost_timeline(service, resource_id, days, title)
     when "cost_by_service" then cost_by_service(days, title)

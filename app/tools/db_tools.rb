@@ -22,7 +22,7 @@ class DbTools
     property :time_range, type: "string", description: "How far back to look. Examples: '1d', '7d', '30d'. Default '7d'.", required: false
   end
 
-  def query_cloud_metrics(service: nil, time_range: "7d")
+  def query_cloud_metrics(service: nil, time_range: "7d", **)
     days = parse_time_range(time_range)
     records = CloudwatchMetric.where("timestamp >= ?", days.days.ago)
     records = records.where("namespace LIKE ?", "%#{service}%") if service.present?
@@ -36,7 +36,7 @@ class DbTools
     property :time_range, type: "string", description: "How far back to look. Examples: '1d', '7d', '30d'. Default '7d'.", required: false
   end
 
-  def query_costs(service: nil, time_range: "7d")
+  def query_costs(service: nil, time_range: "7d", **)
     days = parse_time_range(time_range)
     records = CostRecord.where("period_start >= ?", days.days.ago)
     records = records.where("service LIKE ?", "%#{service}%") if service.present?
@@ -51,7 +51,7 @@ class DbTools
     property :time_range, type: "string", description: "How far back. Examples: '1d', '7d'. Default '7d'.", required: false
   end
 
-  def query_logs(service: nil, level: nil, time_range: "7d")
+  def query_logs(service: nil, level: nil, time_range: "7d", **)
     days = parse_time_range(time_range)
     records = LogEvent.where("event_timestamp >= ?", days.days.ago)
     records = records.where("resource_id LIKE ?", "%#{service}%") if service.present?
@@ -66,7 +66,7 @@ class DbTools
     property :days, type: "integer", description: "How many days back to look. Default 7.", required: false
   end
 
-  def query_github_activity(repo: nil, days: 7)
+  def query_github_activity(repo: nil, days: 7, **)
     records = Commit.where("committed_at >= ?", days.days.ago)
     records = records.where("repository LIKE ?", "%#{repo}%") if repo.present?
     records.order(committed_at: :desc).limit(50).to_json
@@ -78,7 +78,7 @@ class DbTools
     property :sql, type: "string", description: "A SELECT SQL query. Only read operations allowed.", required: true
   end
 
-  def run_custom_query(sql:)
+  def run_custom_query(sql:, **)
     cleaned = sql.strip.chomp(";").strip
     unless cleaned.match?(/\ASELECT/i) && !cleaned.include?(";")
       return { error: "Only a single SELECT query is allowed" }.to_json
@@ -98,7 +98,7 @@ class DbTools
     property :tag_key, type: "string", description: "Filter by tag key (e.g. 'Environment', 'Team'). Empty = all.", required: false
   end
 
-  def query_resource_tags(resource_id: nil, tag_key: nil)
+  def query_resource_tags(resource_id: nil, tag_key: nil, **)
     records = ResourceTag.all
     records = records.where("resource_id LIKE ?", "%#{resource_id}%") if resource_id.present?
     records = records.where(tag_key: tag_key) if tag_key.present?
@@ -111,9 +111,10 @@ class DbTools
     property :status, type: "string", description: "Filter by status ('open' or 'resolved'). Empty = all.", required: false
     property :severity, type: "string", description: "Filter by severity ('critical', 'high', 'medium', 'low'). Empty = all.", required: false
     property :time_range, type: "string", description: "How far back to look. Examples: '1d', '7d', '30d'. Default '7d'.", required: false
+    property :resource_id, type: "string", description: "Filter by resource ID. Empty = all.", required: false
   end
 
-  def query_anomalies(status: nil, severity: nil, time_range: "7d")
+  def query_anomalies(status: nil, severity: nil, time_range: "7d", resource_id: nil, **)
     days = parse_time_range(time_range)
     records = AnomalyDetected.where("detected_at >= ?", days.days.ago)
     if status.present?
@@ -123,6 +124,7 @@ class DbTools
       end
     end
     records = records.where(severity: severity.downcase) if severity.present?
+    records = records.where(resource_id: resource_id) if resource_id.present?
     records.order(detected_at: :desc).limit(200).to_json
   end
 
@@ -134,7 +136,7 @@ class DbTools
     property :file_changes, type: "string", description: 'JSON string — a non-empty array of objects, each with "path" and "content" keys.', required: true
   end
 
-  def create_pull_request(title:, body: "", file_changes: "[]")
+  def create_pull_request(title:, body: "", file_changes: "[]", **)
     changes = JSON.parse(file_changes)
     return { error: "file_changes must contain at least one file change" }.to_json if changes.empty?
 

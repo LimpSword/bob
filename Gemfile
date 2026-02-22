@@ -53,6 +53,7 @@ gem "anthropic", "~> 0.3.2"
 # LangChain for Ruby — agent + tool calling
 gem "langchainrb"
 gem "ruby-openai"
+gem "gemini-ai"
 
 gem "dotenv-rails"
 

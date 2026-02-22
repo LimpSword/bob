@@ -16,7 +16,7 @@ class ForecastTools
     property :model_size, type: "string", description: "Chronos model size — 'tiny' (fast) or 'small' (more accurate).", required: false
   end
 
-  def forecast_costs(service: "", resource_id: "", days_history: 14, days_ahead: 7, model_size: "tiny")
+  def forecast_costs(service: "", resource_id: "", days_history: 14, days_ahead: 7, model_size: "tiny", **)
     call_python("/forecast/costs", {
       service: service, resource_id: resource_id,
       days_history: days_history, days_ahead: days_ahead, model_size: model_size
@@ -30,7 +30,7 @@ class ForecastTools
     property :days_ahead, type: "integer", description: "Days to forecast ahead.", required: false
   end
 
-  def compare_forecasts(service: "", days_history: 14, days_ahead: 7)
+  def compare_forecasts(service: "", days_history: 14, days_ahead: 7, **)
     call_python("/forecast/compare", {
       service: service, days_history: days_history, days_ahead: days_ahead
     })
@@ -42,7 +42,7 @@ class ForecastTools
     property :horizon, type: "integer", description: "Days to predict (default 7).", required: false
   end
 
-  def forecast_with_lagllama(history_values:, horizon: 7)
+  def forecast_with_lagllama(history_values:, horizon: 7, **)
     call_python("/forecast/lagllama", { history_values: history_values, horizon: horizon })
   end
 

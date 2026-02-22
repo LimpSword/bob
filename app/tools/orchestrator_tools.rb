@@ -10,7 +10,7 @@ class OrchestratorTools
     property :query, type: "string", description: "What to analyze, e.g. 'Find cost anomalies in the last 7 days'.", required: true
   end
 
-  def detect_anomalies(query:)
+  def detect_anomalies(query:, **)
     AnomalyAgent.run(query)
   end
 
@@ -19,7 +19,7 @@ class OrchestratorTools
     property :query, type: "string", description: "Description of the anomaly to investigate, including resource IDs and time range.", required: true
   end
 
-  def investigate_anomaly(query:)
+  def investigate_anomaly(query:, **)
     InvestigationAgent.run(query)
   end
 
@@ -28,7 +28,7 @@ class OrchestratorTools
     property :query, type: "string", description: "Description of the problem including anomaly details and root cause.", required: true
   end
 
-  def propose_solutions(query:)
+  def propose_solutions(query:, **)
     SolutionAgent.run(query)
   end
 
@@ -37,7 +37,7 @@ class OrchestratorTools
     property :query, type: "string", description: "What to forecast, e.g. 'Predict EC2 costs for next week'.", required: true
   end
 
-  def forecast_cloud_costs(query:)
+  def forecast_cloud_costs(query:, **)
     ForecastAgent.run(query)
   end
 end
