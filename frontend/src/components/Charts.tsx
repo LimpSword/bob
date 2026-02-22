@@ -15,14 +15,14 @@ import {
 } from 'recharts';
 import type { ServiceSpend } from '../types';
 
-const COLORS = ['#6366f1', '#8b5cf6', '#ec4899', '#f43f5e', '#f59e0b', '#06b6d4', '#10b981'];
+const COLORS = ['#18181b', '#3f3f46', '#52525b', '#71717a', '#a1a1aa', '#d4d4d8', '#e4e4e7'];
 
 const CustomTooltip = ({ active, payload, label }: any) => {
   if (active && payload && payload.length) {
     return (
-      <div className="bg-white/[0.03] backdrop-blur-xl border border-white/[0.1] p-3 rounded-xl shadow-2xl">
+      <div className="bg-white border border-zinc-200 p-3 rounded-xl shadow-lg">
         <p className="text-zinc-500 text-[10px] uppercase font-bold tracking-widest mb-1">{label}</p>
-        <p className="text-white font-extralight text-lg tracking-tight">${payload[0].value.toLocaleString()}</p>
+        <p className="text-zinc-900 font-bold text-lg tracking-tight">${payload[0].value.toLocaleString()}</p>
       </div>
     );
   }
@@ -40,16 +40,16 @@ export function SpendTrendChart({ data = [] }: SpendTrendChartProps) {
         <AreaChart data={data} margin={{ top: 10, right: 10, left: 0, bottom: 0 }}>
           <defs>
             <linearGradient id="colorSpend" x1="0" y1="0" x2="0" y2="1">
-              <stop offset="5%" stopColor="#f97316" stopOpacity={0.3}/>
-              <stop offset="95%" stopColor="#f97316" stopOpacity={0}/>
+              <stop offset="5%" stopColor="#18181b" stopOpacity={0.1}/>
+              <stop offset="95%" stopColor="#18181b" stopOpacity={0}/>
             </linearGradient>
           </defs>
-          <CartesianGrid strokeDasharray="3 3" stroke="#ffffff05" vertical={false} />
+          <CartesianGrid strokeDasharray="3 3" stroke="rgba(0,0,0,0.04)" vertical={false} />
           <XAxis
             dataKey="date"
             axisLine={false}
             tickLine={false}
-            tick={{ fill: '#3f3f46', fontSize: 10, fontWeight: 600 }}
+            tick={{ fill: '#a1a1aa', fontSize: 10, fontWeight: 600 }}
             tickFormatter={(str) => {
               const parts = str.split('-');
               return `${parts[2]}:00`;
@@ -58,14 +58,14 @@ export function SpendTrendChart({ data = [] }: SpendTrendChartProps) {
           <YAxis
             axisLine={false}
             tickLine={false}
-            tick={{ fill: '#3f3f46', fontSize: 10, fontWeight: 600 }}
+            tick={{ fill: '#a1a1aa', fontSize: 10, fontWeight: 600 }}
             tickFormatter={(val) => `$${val}`}
           />
           <Tooltip content={<CustomTooltip />} />
           <Area
             type="monotone"
             dataKey="amount"
-            stroke="#f97316"
+            stroke="#18181b"
             strokeWidth={2}
             fillOpacity={1}
             fill="url(#colorSpend)"
@@ -86,7 +86,7 @@ export function ServiceBreakdownChart({ data = [] }: ServiceBreakdownChartProps)
     <div className="h-[300px] w-full">
       <ResponsiveContainer width="100%" height="100%">
         <BarChart data={coloredData} layout="vertical" margin={{ top: 5, right: 30, left: 40, bottom: 5 }}>
-          <CartesianGrid strokeDasharray="3 3" stroke="#ffffff05" horizontal={false} />
+          <CartesianGrid strokeDasharray="3 3" stroke="rgba(0,0,0,0.04)" horizontal={false} />
           <XAxis type="number" hide />
           <YAxis
             dataKey="name"
@@ -96,7 +96,7 @@ export function ServiceBreakdownChart({ data = [] }: ServiceBreakdownChartProps)
             tick={{ fill: '#71717a', fontSize: 10 }}
             width={100}
           />
-          <Tooltip content={<CustomTooltip />} cursor={{ fill: '#ffffff05' }} />
+          <Tooltip content={<CustomTooltip />} cursor={{ fill: 'rgba(0,0,0,0.02)' }} />
           <Bar dataKey="value" radius={[0, 4, 4, 0]} barSize={20}>
             {coloredData.map((entry, index) => (
               <Cell key={`cell-${index}`} fill={entry.color} />
@@ -162,21 +162,21 @@ export function GPUClusterChart() {
     <div className="h-[300px] w-full">
       <ResponsiveContainer width="100%" height="100%">
         <BarChart data={data} margin={{ top: 10, right: 10, left: 0, bottom: 0 }}>
-          <CartesianGrid strokeDasharray="3 3" stroke="#ffffff05" vertical={false} />
+          <CartesianGrid strokeDasharray="3 3" stroke="rgba(0,0,0,0.04)" vertical={false} />
           <XAxis
             dataKey="name"
             axisLine={false}
             tickLine={false}
-            tick={{ fill: '#3f3f46', fontSize: 10, fontWeight: 600 }}
+            tick={{ fill: '#a1a1aa', fontSize: 10, fontWeight: 600 }}
           />
           <YAxis
             axisLine={false}
             tickLine={false}
-            tick={{ fill: '#3f3f46', fontSize: 10, fontWeight: 600 }}
+            tick={{ fill: '#a1a1aa', fontSize: 10, fontWeight: 600 }}
             tickFormatter={(val) => `${val}%`}
           />
-          <Tooltip content={<CustomTooltip />} cursor={{ fill: '#ffffff05' }} />
-          <Bar dataKey="value" radius={[6, 6, 0, 0]} fill="#a855f7" barSize={30} />
+          <Tooltip content={<CustomTooltip />} cursor={{ fill: 'rgba(0,0,0,0.02)' }} />
+          <Bar dataKey="value" radius={[6, 6, 0, 0]} fill="#3f3f46" barSize={30} />
         </BarChart>
       </ResponsiveContainer>
     </div>

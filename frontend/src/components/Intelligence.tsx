@@ -46,7 +46,7 @@ export function Recommendations({ data, liveRecommendations }: RecommendationsPr
   return (
     <div className="space-y-4">
       {recommendations.length === 0 && (
-        <p className="text-zinc-500 text-sm text-center py-8">No recommendations available.</p>
+        <p className="text-zinc-400 text-sm text-center py-8">No recommendations available.</p>
       )}
       {recommendations.map((rec) => (
         <div
@@ -55,39 +55,39 @@ export function Recommendations({ data, liveRecommendations }: RecommendationsPr
         >
           <div className="flex items-start justify-between mb-2">
             <div className="flex items-center gap-2">
-              <div className="p-1.5 bg-indigo-500/10 rounded-md shadow-inner">
-                <Zap className="w-4 h-4 text-indigo-400" />
+              <div className="p-1.5 bg-zinc-100 rounded-md border border-zinc-200">
+                <Zap className="w-4 h-4 text-zinc-700" />
               </div>
-              <h4 className="text-sm font-bold text-white group-hover:text-indigo-400 transition-colors">{rec.title}</h4>
+              <h4 className="text-sm font-bold text-zinc-900 group-hover:text-zinc-600 transition-colors">{rec.title}</h4>
             </div>
             <span className={cn(
               "text-[10px] font-bold px-2 py-0.5 rounded-full uppercase tracking-wider",
-              rec.impact === 'High' ? "bg-red-400/10 text-red-400" :
-              rec.impact === 'Medium' ? "bg-amber-400/10 text-amber-400" :
-              "bg-blue-400/10 text-blue-400"
+              rec.impact === 'High' ? "bg-red-50 text-red-600 border border-red-200" :
+              rec.impact === 'Medium' ? "bg-amber-50 text-amber-600 border border-amber-200" :
+              "bg-blue-50 text-blue-600 border border-blue-200"
             )}>
               {rec.impact} Impact
             </span>
           </div>
           <p className="text-zinc-500 text-xs mb-4 leading-relaxed">{rec.description}</p>
-          <div className="flex items-center justify-between pt-3 border-t border-white/[0.05]">
+          <div className="flex items-center justify-between pt-3 border-t border-zinc-100">
             <div className="flex items-center gap-4">
               <div className="flex flex-col">
-                <span className="text-[10px] text-zinc-600 uppercase font-bold tracking-tighter">Est. Savings</span>
-                <span className="text-emerald-400 font-bold text-sm tracking-tight">${rec.savings}/mo</span>
+                <span className="text-[10px] text-zinc-400 uppercase font-bold tracking-tighter">Est. Savings</span>
+                <span className="text-emerald-600 font-bold text-sm tracking-tight">${rec.savings}/mo</span>
               </div>
               <div className="flex flex-col">
-                <span className="text-[10px] text-zinc-600 uppercase font-bold tracking-tighter">Service</span>
-                <span className="text-zinc-300 font-medium text-xs">{rec.service}</span>
+                <span className="text-[10px] text-zinc-400 uppercase font-bold tracking-tighter">Service</span>
+                <span className="text-zinc-700 font-medium text-xs">{rec.service}</span>
               </div>
             </div>
-            <button className="flex items-center gap-1.5 text-xs font-bold text-indigo-400 hover:text-indigo-300 transition-colors">
+            <button className="flex items-center gap-1.5 text-xs font-bold text-zinc-900 hover:text-zinc-600 transition-colors">
               Apply Fix <ArrowRight className="w-3 h-3" />
             </button>
           </div>
         </div>
       ))}
-      <button className="w-full py-3 border border-dashed border-white/10 rounded-xl text-zinc-500 text-xs font-bold hover:bg-white/5 hover:border-white/20 transition-all uppercase tracking-widest">
+      <button className="w-full py-3 border border-dashed border-zinc-300 rounded-xl text-zinc-400 text-xs font-bold hover:bg-zinc-50 hover:border-zinc-400 transition-all uppercase tracking-widest">
         Scan for new opportunities
       </button>
     </div>

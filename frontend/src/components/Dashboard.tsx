@@ -1,14 +1,15 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import {
   Search,
-  Bell,
-  Plus,
   Zap,
   Cpu,
   Activity,
   Server,
   Database,
-  ChevronDown
+  ChevronDown,
+  Bot,
+  X,
+  Check
 } from 'lucide-react';
 import { Sidebar } from './Sidebar';
 import { ResourceCard } from './ResourceCards';
@@ -91,12 +92,62 @@ function buildResourceCard(metric: MetricSummary | undefined, fallbackTitle: str
   };
 }
 
+function CustomSelect({ value, onChange, options, minWidth = 'min-w-32' }: {
+  value: string;
+  onChange: (val: string) => void;
+  options: string[];
+  minWidth?: string;
+}) {
+  const [open, setOpen] = useState(false);
+  const ref = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    const handler = (e: MouseEvent) => {
+      if (ref.current && !ref.current.contains(e.target as Node)) setOpen(false);
+    };
+    document.addEventListener('mousedown', handler);
+    return () => document.removeEventListener('mousedown', handler);
+  }, []);
+
+  return (
+    <div ref={ref} className={`relative ${minWidth}`}>
+      <button
+        onClick={() => setOpen(!open)}
+        className="w-full bg-white border border-zinc-200 rounded-lg py-1.5 px-3 text-xs text-zinc-700 text-left focus:outline-none focus:border-zinc-400 transition-all cursor-pointer hover:border-zinc-300 flex items-center justify-between gap-2"
+      >
+        <span className="truncate">{value}</span>
+        <ChevronDown className={`w-3 h-3 text-zinc-400 transition-transform duration-200 flex-shrink-0 ${open ? 'rotate-180' : ''}`} />
+      </button>
+
+      {open && (
+        <div className="absolute top-full left-0 mt-1 w-full bg-white border border-zinc-200 rounded-lg shadow-lg shadow-black/5 z-50 py-1 overflow-hidden">
+          {options.map((opt) => (
+            <button
+              key={opt}
+              onClick={() => { onChange(opt); setOpen(false); }}
+              className={`w-full text-left px-3 py-1.5 text-xs transition-colors flex items-center justify-between gap-2 ${
+                value === opt
+                  ? 'bg-zinc-100 text-zinc-900 font-semibold'
+                  : 'text-zinc-600 hover:bg-zinc-50 hover:text-zinc-900'
+              }`}
+            >
+              <span>{opt}</span>
+              {value === opt && <Check className="w-3 h-3 text-zinc-900" />}
+            </button>
+          ))}
+        </div>
+      )}
+    </div>
+  );
+}
+
 export default function Dashboard() {
   const [activeTab, setActiveTab] = useState('problems');
   const [selectedTeam, setSelectedTeam] = useState(TEAMS[0]);
   const [selectedService, setSelectedService] = useState(SERVICES[0]);
   const [metricCards, setMetricCards] = useState<ReturnType<typeof buildResourceCard>[]>([]);
   const [dashboard, setDashboard] = useState<DashboardSummary | null>(null);
+  const [chatOpen, setChatOpen] = useState(false);
   const agentStream = useAgentStream();
 
   useEffect(() => {
@@ -132,12 +183,9 @@ export default function Dashboard() {
   }, [selectedTeam, selectedService]);
 
   return (
-    <div className="flex h-screen bg-[#030303] text-zinc-300 font-sans overflow-hidden relative">
-      {/* Background Lighting System */}
+    <div className="flex h-screen bg-[#F5F5F7] text-zinc-800 font-sans overflow-hidden relative">
+      {/* Subtle background texture */}
       <div className="fixed inset-0 overflow-hidden pointer-events-none z-0">
-        <div className="absolute -top-[20%] -left-[10%] w-[60%] h-[60%] bg-cyan-glow/20 rounded-full blur-[120px] animate-float-cyan" />
-        <div className="absolute -bottom-[20%] -right-[10%] w-[60%] h-[60%] bg-purple-glow/20 rounded-full blur-[120px] animate-float-purple" />
-        <div className="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 w-[40%] h-[40%] bg-green-glow/10 rounded-full blur-[100px] animate-breathe" />
         <div className="absolute inset-0 noise-overlay" />
       </div>
 
@@ -145,33 +193,23 @@ export default function Dashboard() {
 
       <main className="flex-1 flex flex-col overflow-hidden relative z-10">
         {/* Header */}
-        <header className="h-16 border-b border-white/[0.08] flex items-center justify-between px-8 bg-white/[0.02] backdrop-blur-xl z-20">
+        <header className="h-16 border-b border-zinc-200 flex items-center justify-between px-8 bg-white/80 backdrop-blur-xl z-20">
           <div className="flex items-center gap-4 flex-1 max-w-xl">
-            <div className="flex items-center gap-2 px-3 py-1 bg-emerald-500/10 border border-emerald-500/20 rounded-full">
+            <div className="flex items-center gap-2 px-3 py-1 bg-emerald-50 border border-emerald-200 rounded-full">
               <div className="w-1.5 h-1.5 bg-emerald-500 rounded-full animate-pulse" />
-              <span className="text-[10px] font-bold text-emerald-500 uppercase tracking-wider">Live</span>
+              <span className="text-[10px] font-bold text-emerald-600 uppercase tracking-wider">Live</span>
             </div>
             <div className="relative w-full">
-              <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-zinc-500" />
+              <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-zinc-400" />
               <input
                 type="text"
                 placeholder="Search resources, costs, or anomalies..."
-                className="w-full bg-white/[0.05] border border-white/[0.1] rounded-lg py-2 pl-10 pr-4 text-sm focus:outline-none focus:border-indigo-500/50 transition-all placeholder:text-zinc-600"
+                className="w-full bg-zinc-100 border border-zinc-200 rounded-lg py-2 pl-10 pr-4 text-sm focus:outline-none focus:border-zinc-400 focus:bg-white transition-all placeholder:text-zinc-400"
               />
             </div>
           </div>
 
-          <div className="flex items-center gap-4">
-            <button className="p-2 text-zinc-500 hover:text-white transition-colors relative">
-              <Bell className="w-5 h-5" />
-              <span className="absolute top-2 right-2 w-2 h-2 bg-red-500 rounded-full border-2 border-[#0A0A0A]" />
-            </button>
-            <div className="h-8 w-px bg-white/10 mx-2" />
-            <button className="flex items-center gap-2 bg-indigo-500 hover:bg-indigo-600 text-white px-4 py-2 rounded-lg text-sm font-bold transition-all shadow-lg shadow-indigo-500/20">
-              <Plus className="w-4 h-4" />
-              New Report
-            </button>
-          </div>
+
         </header>
 
         {/* Content */}
@@ -191,11 +229,11 @@ export default function Dashboard() {
                   <div className="flex items-center justify-between mb-8">
                     <div className="flex items-center gap-12">
                       <div className="flex items-center gap-3">
-                        <div className="p-2 bg-indigo-500/10 rounded-lg border border-indigo-500/20">
-                          <Server className="w-6 h-6 text-indigo-400" />
+                        <div className="p-2 bg-zinc-100 rounded-lg border border-zinc-200">
+                          <Server className="w-6 h-6 text-zinc-900" />
                         </div>
                         <div>
-                          <h1 className="text-2xl font-bold text-white tracking-tight">Investigation</h1>
+                          <h1 className="text-2xl font-bold text-zinc-900 tracking-tight">Investigation</h1>
                           <p className="text-zinc-500 text-xs font-medium">Real-time monitoring across all resources</p>
                         </div>
                       </div>
@@ -203,31 +241,21 @@ export default function Dashboard() {
                       {/* Filter Bar */}
                       <div className="flex items-center gap-6">
                         <div className="flex items-center gap-3">
-                          <label className="text-[10px] font-bold text-zinc-600 uppercase tracking-wider whitespace-nowrap">Team</label>
-                          <div className="relative group">
-                            <select
-                              value={selectedTeam}
-                              onChange={(e) => setSelectedTeam(e.target.value)}
-                              className="min-w-32 bg-white/[0.03] border border-white/[0.08] rounded-xl py-1.5 px-3 text-xs text-zinc-300 appearance-none focus:outline-none focus:border-indigo-500/50 transition-all cursor-pointer group-hover:bg-white/[0.05]"
-                            >
-                              {TEAMS.map(team => <option key={team} value={team}>{team}</option>)}
-                            </select>
-                            <ChevronDown className="absolute right-3 top-1/2 -translate-y-1/2 w-3 h-3 text-zinc-600 pointer-events-none group-hover:text-zinc-400 transition-colors" />
-                          </div>
+                          <label className="text-[10px] font-bold text-zinc-500 uppercase tracking-wider whitespace-nowrap">Team</label>
+                          <CustomSelect
+                            value={selectedTeam}
+                            onChange={setSelectedTeam}
+                            options={TEAMS}
+                          />
                         </div>
 
                         <div className="flex items-center gap-3">
-                          <label className="text-[10px] font-bold text-zinc-600 uppercase tracking-wider whitespace-nowrap">Service Type</label>
-                          <div className="relative group">
-                            <select
-                              value={selectedService}
-                              onChange={(e) => setSelectedService(e.target.value)}
-                              className="min-w-32 bg-white/[0.03] border border-white/[0.1] rounded-xl py-1.5 px-3 text-xs text-zinc-300 appearance-none focus:outline-none focus:border-indigo-500/50 transition-all cursor-pointer group-hover:bg-white/[0.05]"
-                            >
-                              {SERVICES.map(service => <option key={service} value={service}>{service}</option>)}
-                            </select>
-                            <ChevronDown className="absolute right-3 top-1/2 -translate-y-1/2 w-3 h-3 text-zinc-600 pointer-events-none group-hover:text-zinc-400 transition-colors" />
-                          </div>
+                          <label className="text-[10px] font-bold text-zinc-500 uppercase tracking-wider whitespace-nowrap">Service Type</label>
+                          <CustomSelect
+                            value={selectedService}
+                            onChange={setSelectedService}
+                            options={SERVICES}
+                          />
                         </div>
                       </div>
                     </div>
@@ -251,23 +279,15 @@ export default function Dashboard() {
                     ))}
                   </div>
 
-                  {/* Main Content Grid - 50/50 Split */}
-                  <div className="grid grid-cols-1 lg:grid-cols-2 gap-8 h-[500px] mb-8">
-                    {/* Left Column - AI Monitor */}
-                    <div className="h-full overflow-hidden">
-                      <AIMonitorPanel
-                        events={agentStream.events}
-                        activeStep={agentStream.activeStep}
-                        toolSteps={agentStream.toolSteps}
-                        findingsCount={agentStream.findingsCount}
-                        isConnected={agentStream.isConnected}
-                      />
-                    </div>
-
-                    {/* Right Column - AI Assistant */}
-                    <div className="h-full overflow-hidden">
-                      <AIChat />
-                    </div>
+                  {/* AI Monitor Panel - Full Width */}
+                  <div className="h-[500px] mb-8">
+                    <AIMonitorPanel
+                      events={agentStream.events}
+                      activeStep={agentStream.activeStep}
+                      toolSteps={agentStream.toolSteps}
+                      findingsCount={agentStream.findingsCount}
+                      isConnected={agentStream.isConnected}
+                    />
                   </div>
                 </>
               ) : (
@@ -275,7 +295,7 @@ export default function Dashboard() {
                   {/* Solutions Tab */}
                   <div className="flex items-end justify-between mb-8">
                     <div>
-                      <h1 className="text-3xl font-bold text-white tracking-tight mb-1 capitalize">Dashboard</h1>
+                      <h1 className="text-3xl font-bold text-zinc-900 tracking-tight mb-1 capitalize">Dashboard</h1>
                       <p className="text-zinc-500 text-sm">Actionable insights to optimize your cloud infrastructure.</p>
                     </div>
                   </div>
@@ -283,8 +303,8 @@ export default function Dashboard() {
                   <div className="grid grid-cols-1 lg:grid-cols-3 gap-8">
                     <div className="lg:col-span-2 space-y-6">
                       <div className="glass-card rounded-2xl p-8">
-                        <h3 className="text-xl font-bold text-white mb-8 flex items-center gap-3">
-                          <Zap className="w-6 h-6 text-indigo-400" />
+                        <h3 className="text-xl font-bold text-zinc-900 mb-8 flex items-center gap-3">
+                          <Zap className="w-6 h-6 text-zinc-900" />
                           Recommended Actions
                         </h3>
                         <Recommendations data={dashboard?.recommendations} liveRecommendations={agentStream.recommendations} />
@@ -293,11 +313,11 @@ export default function Dashboard() {
 
                     <div className="space-y-6">
                       <div className="glass-card rounded-2xl p-6">
-                        <h3 className="text-sm font-bold text-white mb-6 uppercase tracking-wider text-zinc-400">Cost by Service</h3>
+                        <h3 className="text-sm font-bold mb-6 uppercase tracking-wider text-zinc-500">Cost by Service</h3>
                         <ServiceBreakdownChart data={dashboard?.service_spend} />
                       </div>
                       <div className="glass-card rounded-2xl p-6">
-                        <h3 className="text-sm font-bold text-white mb-6 uppercase tracking-wider text-zinc-400">Daily Spend Trend</h3>
+                        <h3 className="text-sm font-bold mb-6 uppercase tracking-wider text-zinc-500">Daily Spend Trend</h3>
                         <SpendTrendChart data={dashboard?.daily_spend} />
                       </div>
                     </div>
@@ -308,6 +328,33 @@ export default function Dashboard() {
           </AnimatePresence>
         </div>
       </main>
+
+      {/* Floating Chat Button */}
+      <button
+        onClick={() => setChatOpen(!chatOpen)}
+        className={`fixed bottom-6 right-6 z-50 w-14 h-14 rounded-full flex items-center justify-center shadow-lg transition-all duration-300 ${
+          chatOpen
+            ? 'bg-zinc-200 text-zinc-600 hover:bg-zinc-300'
+            : 'bg-zinc-900 text-white hover:bg-zinc-800 hover:scale-105'
+        }`}
+      >
+        {chatOpen ? <X className="w-6 h-6" /> : <Bot className="w-6 h-6" />}
+      </button>
+
+      {/* Chat Popup */}
+      <AnimatePresence>
+        {chatOpen && (
+          <motion.div
+            initial={{ opacity: 0, y: 20, scale: 0.95 }}
+            animate={{ opacity: 1, y: 0, scale: 1 }}
+            exit={{ opacity: 0, y: 20, scale: 0.95 }}
+            transition={{ duration: 0.2, ease: 'easeOut' }}
+            className="fixed bottom-24 right-6 z-50 w-[420px] h-[600px] shadow-2xl shadow-black/10 rounded-2xl overflow-hidden"
+          >
+            <AIChat />
+          </motion.div>
+        )}
+      </AnimatePresence>
     </div>
   );
 }
