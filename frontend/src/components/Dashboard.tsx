@@ -1,6 +1,5 @@
 import React, { useState, useEffect, useRef, useMemo } from 'react';
 import {
-  Search,
   Zap,
   Activity,
   Server,
@@ -35,14 +34,16 @@ function formatMetricValue(v: number, unit: string): string {
   return `${v.toFixed(1)}%`;
 }
 
-function buildLambdaCard(metric: LambdaMetricSummary | undefined, metricName: string) {
+function buildLambdaCard(metric: LambdaMetricSummary | undefined, metricName: string, timeRange: string) {
   const config = LAMBDA_METRIC_CONFIG[metricName];
   if (!config) return null;
+
+  const isDuration = metricName === 'Duration';
 
   if (!metric || metric.data.length === 0) {
     return {
       title: config.title,
-      subtitle: 'Last 24 hours',
+      subtitle: timeRange,
       icon: config.icon,
       color: config.color,
       unit: config.unit,
@@ -50,18 +51,21 @@ function buildLambdaCard(metric: LambdaMetricSummary | undefined, metricName: st
       change: '—',
       changeType: 'increase' as const,
       data: [],
-      stats: [
-        { label: 'Peak', value: '—' },
-        { label: 'Avg', value: '—' },
-        { label: 'Min', value: '—' },
-      ],
+      hideValue: isDuration,
+      stats: isDuration
+        ? [
+            { label: 'Peak', value: '—' },
+            { label: 'Avg', value: '—' },
+            { label: 'Min', value: '—' },
+          ]
+        : [],
     };
   }
 
   const changeVal = metric.current - metric.avg;
   return {
     title: config.title,
-    subtitle: 'Last 24 hours',
+    subtitle: timeRange,
     icon: config.icon,
     color: config.color,
     unit: config.unit,
@@ -69,11 +73,14 @@ function buildLambdaCard(metric: LambdaMetricSummary | undefined, metricName: st
     change: `${changeVal >= 0 ? '+' : ''}${formatMetricValue(Math.abs(changeVal), config.unit)}`,
     changeType: changeVal >= 0 ? ('increase' as const) : ('decrease' as const),
     data: metric.data,
-    stats: [
-      { label: 'Peak', value: formatMetricValue(metric.peak, config.unit) },
-      { label: 'Avg', value: formatMetricValue(metric.avg, config.unit) },
-      { label: 'Min', value: formatMetricValue(metric.min, config.unit) },
-    ],
+    hideValue: isDuration,
+    stats: isDuration
+      ? [
+          { label: 'Peak', value: formatMetricValue(metric.peak, config.unit) },
+          { label: 'Avg', value: formatMetricValue(metric.avg, config.unit) },
+          { label: 'Min', value: formatMetricValue(metric.min, config.unit) },
+        ]
+      : [],
   };
 }
 
@@ -164,16 +171,16 @@ export default function Dashboard() {
         const duration = metrics.find((m) => m.metric_name === 'Duration');
         const errors = metrics.find((m) => m.metric_name === 'Errors');
         setMetricCards([
-          buildLambdaCard(invocations, 'Invocations'),
-          buildLambdaCard(duration, 'Duration'),
-          buildLambdaCard(errors, 'Errors'),
+          buildLambdaCard(invocations, 'Invocations', selectedTimeRange),
+          buildLambdaCard(duration, 'Duration', selectedTimeRange),
+          buildLambdaCard(errors, 'Errors', selectedTimeRange),
         ]);
       })
       .catch(() => {
         setMetricCards([
-          buildLambdaCard(undefined, 'Invocations'),
-          buildLambdaCard(undefined, 'Duration'),
-          buildLambdaCard(undefined, 'Errors'),
+          buildLambdaCard(undefined, 'Invocations', selectedTimeRange),
+          buildLambdaCard(undefined, 'Duration', selectedTimeRange),
+          buildLambdaCard(undefined, 'Errors', selectedTimeRange),
         ]);
       });
 
@@ -194,19 +201,9 @@ export default function Dashboard() {
       <main className="flex-1 flex flex-col overflow-hidden relative z-10">
         {/* Header */}
         <header className="h-16 border-b border-zinc-200 flex items-center justify-between px-8 bg-white/80 backdrop-blur-xl z-20">
-          <div className="flex items-center gap-4 flex-1 max-w-xl">
-            <div className="flex items-center gap-2 px-3 py-1 bg-emerald-50 border border-emerald-200 rounded-full">
-              <div className="w-1.5 h-1.5 bg-emerald-500 rounded-full animate-pulse" />
-              <span className="text-[10px] font-bold text-emerald-600 uppercase tracking-wider">Live</span>
-            </div>
-            <div className="relative w-full">
-              <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-zinc-400" />
-              <input
-                type="text"
-                placeholder="Search resources, costs, or anomalies..."
-                className="w-full bg-zinc-100 border border-zinc-200 rounded-lg py-2 pl-10 pr-4 text-sm focus:outline-none focus:border-zinc-400 focus:bg-white transition-all placeholder:text-zinc-400"
-              />
-            </div>
+          <div className="flex items-center gap-2 px-3 py-1 bg-emerald-50 border border-emerald-200 rounded-full">
+            <div className="w-1.5 h-1.5 bg-emerald-500 rounded-full animate-pulse" />
+            <span className="text-[10px] font-bold text-emerald-600 uppercase tracking-wider">Live</span>
           </div>
         </header>
 
@@ -256,6 +253,7 @@ export default function Dashboard() {
                     data={card!.data}
                     stats={card!.stats}
                     unit={card!.unit}
+                    hideValue={card!.hideValue}
                   />
                 ))}
               </div>

@@ -15,12 +15,35 @@ export interface ResourceCardProps {
   stats: { label: string; value: string }[];
   color: string;
   unit?: '%' | 'ms' | 'count';
+  hideValue?: boolean;
 }
 
 function formatTickValue(v: number, unit?: string): string {
   if (unit === 'ms') return `${v}ms`;
   if (unit === 'count') return v >= 1000 ? `${(v / 1000).toFixed(1)}k` : String(v);
   return `${v}%`;
+}
+
+/** Fill missing hours so the chart shows a continuous time axis */
+function fillTimeGaps(data: { time: string; value: number }[]): { time: string; value: number }[] {
+  if (data.length < 2) return data;
+
+  const byHour = new Map(data.map((d) => [d.time, d.value]));
+  const startHour = parseInt(data[0].time.split(':')[0], 10);
+  const endHour = parseInt(data[data.length - 1].time.split(':')[0], 10);
+
+  const filled: { time: string; value: number }[] = [];
+  // Handle wrap-around (e.g., 22:00 → 04:00)
+  const count = endHour >= startHour
+    ? endHour - startHour + 1
+    : 24 - startHour + endHour + 1;
+
+  for (let i = 0; i < count; i++) {
+    const h = (startHour + i) % 24;
+    const key = `${String(h).padStart(2, '0')}:00`;
+    filled.push({ time: key, value: byHour.get(key) ?? 0 });
+  }
+  return filled;
 }
 
 export function ResourceCard({
@@ -34,9 +57,11 @@ export function ResourceCard({
   stats,
   color,
   unit = '%',
+  hideValue = false,
 }: ResourceCardProps) {
   const gradientId = `color-${title.replace(/\s+/g, '-')}`;
-  
+  const filledData = fillTimeGaps(data);
+
   return (
     <div className="glass-card rounded-2xl p-5 group relative overflow-hidden flex flex-col h-full">
       <div className="flex justify-between items-start mb-4">
@@ -49,20 +74,22 @@ export function ResourceCard({
             <p className="text-[10px] text-zinc-500 font-medium">{subtitle}</p>
           </div>
         </div>
-        <div className="text-right">
-          <h3 className="text-xl font-bold text-zinc-900 tracking-tight leading-none mb-1">{value}</h3>
-          <p className={cn(
-            "text-[10px] font-bold",
-            changeType === 'increase' ? "text-red-500" : "text-emerald-600"
-          )}>
-            {change} vs avg
-          </p>
-        </div>
+        {!hideValue && (
+          <div className="text-right">
+            <h3 className="text-xl font-bold text-zinc-900 tracking-tight leading-none mb-1">{value}</h3>
+            <p className={cn(
+              "text-[10px] font-bold",
+              changeType === 'increase' ? "text-red-500" : "text-emerald-600"
+            )}>
+              {change} vs avg
+            </p>
+          </div>
+        )}
       </div>
 
       <div className="flex-1 h-40 -mx-2 relative">
         <ResponsiveContainer width="100%" height="100%">
-          <AreaChart data={data} margin={{ top: 10, right: 10, left: -20, bottom: 0 }}>
+          <AreaChart data={filledData} margin={{ top: 10, right: 10, left: -20, bottom: 0 }}>
             <defs>
               <linearGradient id={gradientId} x1="0" y1="0" x2="0" y2="1">
                 <stop offset="5%" stopColor={color} stopOpacity={0.15}/>
@@ -102,14 +129,16 @@ export function ResourceCard({
         </ResponsiveContainer>
       </div>
 
-      <div className="grid grid-cols-3 gap-2 mt-4 pt-4 border-t border-zinc-100">
-        {stats.map((stat, i) => (
-          <div key={i}>
-            <p className="text-[9px] text-zinc-400 font-bold uppercase tracking-wider mb-0.5">{stat.label}</p>
-            <p className="text-xs font-bold text-zinc-700">{stat.value}</p>
-          </div>
-        ))}
-      </div>
+      {stats.length > 0 && (
+        <div className="grid grid-cols-3 gap-2 mt-4 pt-4 border-t border-zinc-100">
+          {stats.map((stat, i) => (
+            <div key={i}>
+              <p className="text-[9px] text-zinc-400 font-bold uppercase tracking-wider mb-0.5">{stat.label}</p>
+              <p className="text-xs font-bold text-zinc-700">{stat.value}</p>
+            </div>
+          ))}
+        </div>
+      )}
     </div>
   );
 }

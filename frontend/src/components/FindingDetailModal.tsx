@@ -9,9 +9,6 @@ import {
   DollarSign,
   Clock,
   Check,
-  Code,
-  Cloud,
-  MessageCircle,
   ShieldCheck,
   AlertTriangle,
   Loader2,
@@ -182,24 +179,6 @@ function ActionPlanSection({ actionPlan }: { actionPlan: ActionPlanData }) {
             </button>
           );
         })}
-      </div>
-
-      {/* Action buttons */}
-      <div className="space-y-2">
-        <button className="w-full flex items-center justify-center gap-2 py-2.5 bg-zinc-900 text-white rounded-xl text-xs font-bold hover:bg-zinc-800 transition-colors">
-          <Code className="w-3.5 h-3.5" />
-          Generate Optimization PR
-        </button>
-        <div className="flex gap-2">
-          <button className="flex-1 flex items-center justify-center gap-1.5 py-2 bg-white border border-zinc-200 rounded-xl text-xs font-bold text-zinc-700 hover:bg-zinc-50 transition-colors">
-            <Cloud className="w-3.5 h-3.5" />
-            Apply in AWS
-          </button>
-          <button className="flex-1 flex items-center justify-center gap-1.5 py-2 bg-white border border-zinc-200 rounded-xl text-xs font-bold text-zinc-700 hover:bg-zinc-50 transition-colors">
-            <MessageCircle className="w-3.5 h-3.5" />
-            Ask Bob
-          </button>
-        </div>
       </div>
 
       <div className="flex items-start gap-2.5 p-3 bg-blue-50 rounded-xl border border-blue-200 mt-4">
