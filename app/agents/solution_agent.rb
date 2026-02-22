@@ -54,9 +54,9 @@ class SolutionAgent
   end
 
   def self.llm
-    Langchain::LLM::OpenAI.new(
-      api_key: ENV["OPENAI_API_KEY"],
-      default_options: { chat_model: ENV.fetch("LLM_MODEL", "gpt-4o-mini"), temperature: 0.0 }
+    Langchain::LLM::Anthropic.new(
+      api_key: ENV["ANTHROPIC_API_KEY"],
+      default_options: { chat_model: ENV.fetch("LLM_MODEL", "claude-sonnet-4-20250514"), temperature: 0.0 }
     )
   end
 end
