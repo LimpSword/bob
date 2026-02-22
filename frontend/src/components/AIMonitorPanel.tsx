@@ -104,6 +104,11 @@ function RecommendationCard({ data }: { data: RecommendationFinding }) {
     data.priority === 'medium' ? 'bg-amber-50 text-amber-600 border border-amber-200' :
     'bg-blue-50 text-blue-600 border border-blue-200';
 
+  // Check if action contains a PR URL
+  const prMatch = data.action?.match(/https:\/\/github\.com\/[^/]+\/[^/]+\/pull\/(\d+)/);
+  const prUrl = prMatch ? prMatch[0] : null;
+  const prNumber = prMatch ? prMatch[1] : null;
+
   return (
     <div className="flex items-start gap-3">
       <Lightbulb className="w-4 h-4 mt-0.5 flex-shrink-0 text-amber-500" />
@@ -113,10 +118,30 @@ function RecommendationCard({ data }: { data: RecommendationFinding }) {
           <span className={cn('text-[9px] px-1.5 py-0.5 rounded font-bold uppercase tracking-tighter flex-shrink-0', prioColor)}>
             {data.priority}
           </span>
+          {prNumber && (
+            <span className="text-[9px] px-1.5 py-0.5 rounded bg-emerald-50 text-emerald-600 border border-emerald-200 font-bold uppercase tracking-tighter flex-shrink-0">
+              Fix submitted
+            </span>
+          )}
         </div>
         <p className="text-[10px] text-zinc-500 truncate">{data.action}</p>
+        
+        {prUrl && (
+          <div className="mt-1.5 mb-0.5">
+             <a
+              href={prUrl}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="flex items-center gap-1.5 text-[10px] text-violet-600 hover:text-violet-500 font-medium group"
+            >
+              <GitPullRequest className="w-3 h-3 group-hover:scale-110 transition-transform" />
+              <span className="underline underline-offset-2">PR #{prNumber} — View on GitHub</span>
+            </a>
+          </div>
+        )}
+
         {data.reason && (
-          <span className="text-[10px] text-zinc-400 mt-1 leading-relaxed italic">{data.reason}</span>
+          <span className="text-[10px] text-zinc-400 mt-1 leading-relaxed italic block">{data.reason}</span>
         )}
         {data.savings_usd > 0 && (
           <span className="text-[10px] text-emerald-600 font-medium mt-0.5 inline-block">Save ~${data.savings_usd.toFixed(0)}/mo</span>
@@ -126,31 +151,6 @@ function RecommendationCard({ data }: { data: RecommendationFinding }) {
   );
 }
 
-function PrCard({ data }: { data: PrFinding }) {
-  return (
-    <div className="flex items-start gap-3">
-      <GitPullRequest className="w-4 h-4 mt-0.5 flex-shrink-0 text-emerald-500" />
-      <div className="flex-1 min-w-0">
-        <div className="flex items-center gap-2 mb-0.5">
-          <span className="text-xs font-bold text-zinc-800 truncate">{data.title || `PR #${data.pr_number}`}</span>
-          <span className="text-[9px] px-1.5 py-0.5 rounded bg-emerald-50 text-emerald-600 border border-emerald-200 font-bold uppercase tracking-tighter flex-shrink-0">
-            Fix submitted
-          </span>
-        </div>
-        {data.pr_url && (
-          <a
-            href={data.pr_url}
-            target="_blank"
-            rel="noopener noreferrer"
-            className="text-[10px] text-violet-600 hover:text-violet-500 underline underline-offset-2 inline-block"
-          >
-            PR #{data.pr_number} — View on GitHub
-          </a>
-        )}
-      </div>
-    </div>
-  );
-}
 
 function EventCard({ event }: { event: AgentEvent; key?: React.Key }) {
   const time = event.timestamp
@@ -200,17 +200,8 @@ function EventCard({ event }: { event: AgentEvent; key?: React.Key }) {
   }
 
   if (event.type === 'pr' && event.data) {
-    return (
-      <div className="p-3 bg-emerald-50/50 rounded-xl border border-emerald-100 hover:bg-emerald-50 transition-all animate-in fade-in slide-in-from-top-2 duration-500">
-        <PrCard data={event.data as PrFinding} />
-        {time && (
-          <div className="flex items-center gap-1 text-[9px] text-zinc-700 font-bold mt-2 ml-7">
-            <Clock className="w-2.5 h-2.5" />
-            {time}
-          </div>
-        )}
-      </div>
-    );
+    // Hidden as per user request (merged into RecommendationCard)
+    return null; 
   }
 
   if (event.type === 'error') {
