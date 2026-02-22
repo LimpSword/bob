@@ -34,6 +34,7 @@ function stepIndexFromStatus(content: string | null | undefined): number | null 
   if (lower.includes('anomaly') || lower.includes('anomali')) return 0;
   if (lower.includes('forecast')) return 1;
   if (lower.includes('recommend') || lower.includes('analys')) return 2;
+  // Trigger 'Insights' step on explicit insight messages or final conclusions
   if (lower.includes('insight') || lower.includes('complete') || lower.includes('concluded') || lower.includes('pr created')) return 3;
   return null;
 }
@@ -262,6 +263,8 @@ export function AIMonitorPanel({ events, thinkingSteps, activeStep, toolSteps, f
     if (idx !== null) {
       setStickyStepIdx(idx);
     }
+    // If we're starting a fresh cycle (e.g. step 0), we definitely update.
+    // If activeStep becomes null (cycle complete), we keep the last index (3) to show completion state.
   }, [activeStep]);
 
   const stepIdx = stickyStepIdx;
