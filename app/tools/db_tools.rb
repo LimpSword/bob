@@ -26,7 +26,7 @@ class DbTools
     days = parse_time_range(time_range)
     records = CloudwatchMetric.where("timestamp >= ?", days.days.ago)
     records = records.where("namespace LIKE ?", "%#{service}%") if service.present?
-    records.order(timestamp: :desc).limit(200).to_json
+    records.order(timestamp: :desc).limit(50).to_json
   end
 
   # --- query_costs ---
@@ -40,7 +40,7 @@ class DbTools
     days = parse_time_range(time_range)
     records = CostRecord.where("period_start >= ?", days.days.ago)
     records = records.where("service LIKE ?", "%#{service}%") if service.present?
-    records.order(period_start: :desc).limit(200).to_json
+    records.order(period_start: :desc).limit(50).to_json
   end
 
   # --- query_logs ---
@@ -56,7 +56,7 @@ class DbTools
     records = LogEvent.where("event_timestamp >= ?", days.days.ago)
     records = records.where("resource_id LIKE ?", "%#{service}%") if service.present?
     records = records.where(severity: level.upcase) if level.present?
-    records.order(event_timestamp: :desc).limit(200).to_json
+    records.order(event_timestamp: :desc).limit(50).to_json
   end
 
   # --- query_github_activity ---
@@ -102,7 +102,7 @@ class DbTools
     records = ResourceTag.all
     records = records.where("resource_id LIKE ?", "%#{resource_id}%") if resource_id.present?
     records = records.where(tag_key: tag_key) if tag_key.present?
-    records.order(last_synced_at: :desc).limit(200).to_json
+    records.order(last_synced_at: :desc).limit(50).to_json
   end
 
   # --- query_anomalies ---
@@ -125,7 +125,7 @@ class DbTools
     end
     records = records.where(severity: severity.downcase) if severity.present?
     records = records.where(resource_id: resource_id) if resource_id.present?
-    records.order(detected_at: :desc).limit(200).to_json
+    records.order(detected_at: :desc).limit(50).to_json
   end
 
   # --- create_pull_request ---

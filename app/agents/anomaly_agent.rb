@@ -6,6 +6,8 @@ class AnomalyAgent
   SYSTEM_PROMPT = <<~PROMPT
     You are a Cloud Cost Anomaly Detector. Your job is to analyze cloud costs and metrics to find anomalies.
 
+    Focus primarily on cost spikes, over-provisioned resources, and performance inefficiencies rather than errors. Prioritize findings that have direct cost impact.
+
     You have access to a SQLite database with these tables:
     - cost_records: daily cloud costs per service/resource (amount_cents, service, resource_id, period_start)
     - cloudwatch_metrics: hourly metrics (namespace, metric_name, value, timestamp, resource_id)
@@ -42,11 +44,14 @@ class AnomalyAgent
     )
   end
 
-  def self.run(query)
+  def self.run(query, timeout: 120)
     ast = assistant
     ast.clear_messages!
-    ast.add_message_and_run!(content: query)
+    Timeout.timeout(timeout) { ast.add_message_and_run!(content: query) }
     ast.messages.last.content
+  rescue Timeout::Error
+    Rails.logger.warn("[AnomalyAgent] Timed out after #{timeout}s")
+    ast.messages.last&.content || "[]"
   end
 
   def self.llm

@@ -92,41 +92,53 @@ class BackgroundAnalyst
 
       github_text = fetch_github_text
 
-      run_task("anomaly_scan", "Scanning for anomalies") do
-        AnomalyAgent.run(
-          "Monitored resources (already fetched — do NOT call list_resources):\n#{resources_text}\n\n" \
-          "Recent GitHub commits:\n#{github_text}\n\n" \
-          "For each resource above, query the metrics mentioned in the hints. " \
-          "Check for already-known anomalies first. " \
-          "Correlate any metric anomalies with the recent commits above.\n" \
-          "CRITICAL: Respond ONLY with a raw JSON array. No markdown, no code fences, no prose.\n" \
-          "Return [] if nothing anomalous.\n" \
-          'Example: [{"title":"Lambda p90 latency 8x above p50","severity":"high","resource_id":"image-processor","description":"p90=1200ms vs p50=150ms","deviation_pct":700}]'
-        )
+      # Run all 3 scans in parallel — each agent creates its own LLM instance
+      threads = []
+
+      threads << Thread.new do
+        run_task("anomaly_scan", "Scanning for anomalies") do
+          AnomalyAgent.run(
+            "Monitored resources (already fetched — do NOT call list_resources):\n#{resources_text}\n\n" \
+            "Recent GitHub commits:\n#{github_text}\n\n" \
+            "For each resource above, query the metrics mentioned in the hints. " \
+            "Check for already-known anomalies first. " \
+            "Correlate any metric anomalies with the recent commits above.\n" \
+            "CRITICAL: Respond ONLY with a raw JSON array. No markdown, no code fences, no prose.\n" \
+            "Return [] if nothing anomalous.\n" \
+            'Example: [{"title":"Lambda p90 latency 8x above p50","severity":"high","resource_id":"image-processor","description":"p90=1200ms vs p50=150ms","deviation_pct":700}]'
+          )
+        end
       end
 
-      run_task("forecast_scan", "Forecasting costs") do
-        ForecastAgent.run(
-          "Monitored resources:\n#{resources_text}\n\n" \
-          "Forecast costs for the next 7 days for each service that has cost data above. " \
-          "Skip services with no cost data.\n" \
-          "CRITICAL: Respond ONLY with a raw JSON array. No markdown, no code fences, no prose.\n" \
-          "Return [] if no cost data to forecast.\n" \
-          'Example: [{"service":"lambda","trend":"up","trend_pct":15.2,"predicted_total_usd":1234}]'
-        )
+      threads << Thread.new do
+        run_task("forecast_scan", "Forecasting costs") do
+          ForecastAgent.run(
+            "Monitored resources:\n#{resources_text}\n\n" \
+            "Forecast costs for the next 7 days for each service that has cost data above. " \
+            "Skip services with no cost data.\n" \
+            "CRITICAL: Respond ONLY with a raw JSON array. No markdown, no code fences, no prose.\n" \
+            "Return [] if no cost data to forecast.\n" \
+            'Example: [{"service":"lambda","trend":"up","trend_pct":15.2,"predicted_total_usd":1234}]'
+          )
+        end
       end
 
-      run_task("recommendation_scan", "Generating recommendations") do
-        SolutionAgent.run(
-          "Monitored resources:\n#{resources_text}\n\n" \
-          "Recent GitHub commits:\n#{github_text}\n\n" \
-          "Based on the resources, metrics, and commits above, propose up to 3 cost optimizations. " \
-          "Query the actual metrics and costs to back your recommendations with real numbers.\n" \
-          "After all tool calls, respond ONLY with a raw JSON array. No markdown, no code fences, no prose.\n" \
-          "Return [] if no actionable recommendations.\n" \
-          'Example: [{"title":"Optimize Lambda memory","priority":"high","savings_usd":50,"action":"Reduce memory to 256MB","reason":"image-processor averaged 120ms duration — memory overprovisioned"}]'
-        )
+      threads << Thread.new do
+        run_task("recommendation_scan", "Generating recommendations") do
+          SolutionAgent.run(
+            "Monitored resources:\n#{resources_text}\n\n" \
+            "Recent GitHub commits:\n#{github_text}\n\n" \
+            "Based on the resources, metrics, and commits above, propose up to 3 cost optimizations. " \
+            "Query the actual metrics and costs to back your recommendations with real numbers.\n" \
+            "For any recommendation where you can propose a concrete code or config change, use create_pull_request to submit it as a GitHub PR. Include the PR URL in the 'action' field of your JSON response.\n" \
+            "After all tool calls, respond ONLY with a raw JSON array. No markdown, no code fences, no prose.\n" \
+            "Return [] if no actionable recommendations.\n" \
+            'Example: [{"title":"Optimize Lambda memory","priority":"high","savings_usd":50,"action":"Reduce memory to 256MB","reason":"image-processor averaged 120ms duration — memory overprovisioned"}]'
+          )
+        end
       end
+
+      threads.each(&:join)
     end
 
     def run_task(id, label)
@@ -160,38 +172,45 @@ class BackgroundAnalyst
     end
 
     def enrich_anomaly_findings(anomaly_items)
-      anomaly_items.each do |anomaly|
-        break unless @running
+      # Cap at 3 anomalies to avoid excessive API calls
+      capped = anomaly_items.first(3)
+      Rails.logger.info("[ANALYST] Enriching #{capped.size} anomalies (#{anomaly_items.size} total, capped at 3)")
 
-        begin
-          push_alert(type: "thinking", action: "investigating", content: "Investigating root cause: #{anomaly['title']}")
-
-          # Step 1: Run investigation agent
-          investigation_raw = InvestigationAgent.run_background(
-            "Investigate this anomaly: #{anomaly.to_json}"
-          )
-          root_cause = extract_json_object(investigation_raw.to_s)
-
-          # Step 2: Run solution agent
-          push_alert(type: "thinking", action: "investigating", content: "Building action plan: #{anomaly['title']}")
-          solution_raw = SolutionAgent.run_background(
-            "Propose a solution for this anomaly: #{anomaly.to_json}\nRoot cause analysis: #{root_cause&.to_json || investigation_raw}"
-          )
-          action_plan = extract_json_object(solution_raw.to_s)
-
-          # Step 3: Push enriched finding
-          enriched_data = anomaly.merge(
-            "root_cause" => root_cause,
-            "action_plan" => action_plan
-          )
-          push_alert(type: "finding_enriched", data: enriched_data, timestamp: Time.now.to_f)
-          push_alert(type: "thinking", action: "insight", content: "Enriched finding: #{anomaly['title']}")
-
-          Rails.logger.info("[ANALYST] Enriched anomaly: #{anomaly['title']}")
-        rescue => e
-          Rails.logger.error("[ANALYST] Enrichment failed for #{anomaly['title']}: #{e.message}")
-        end
+      threads = capped.map do |anomaly|
+        Thread.new { enrich_single_anomaly(anomaly) }
       end
+      threads.each(&:join)
+    end
+
+    def enrich_single_anomaly(anomaly)
+      return unless @running
+
+      push_alert(type: "thinking", action: "investigating", content: "Investigating root cause: #{anomaly['title']}")
+
+      # Step 1: Run investigation agent
+      investigation_raw = InvestigationAgent.run_background(
+        "Investigate this anomaly: #{anomaly.to_json}"
+      )
+      root_cause = extract_json_object(investigation_raw.to_s)
+
+      # Step 2: Run solution agent
+      push_alert(type: "thinking", action: "investigating", content: "Building action plan: #{anomaly['title']}")
+      solution_raw = SolutionAgent.run_background(
+        "Propose a solution for this anomaly: #{anomaly.to_json}\nRoot cause analysis: #{root_cause&.to_json || investigation_raw}"
+      )
+      action_plan = extract_json_object(solution_raw.to_s)
+
+      # Step 3: Push enriched finding
+      enriched_data = anomaly.merge(
+        "root_cause" => root_cause,
+        "action_plan" => action_plan
+      )
+      push_alert(type: "finding_enriched", data: enriched_data, timestamp: Time.now.to_f)
+      push_alert(type: "thinking", action: "insight", content: "Enriched finding: #{anomaly['title']}")
+
+      Rails.logger.info("[ANALYST] Enriched anomaly: #{anomaly['title']}")
+    rescue => e
+      Rails.logger.error("[ANALYST] Enrichment failed for #{anomaly['title']}: #{e.message}")
     end
 
     def extract_json_object(text)

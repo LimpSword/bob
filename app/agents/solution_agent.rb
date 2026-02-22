@@ -6,6 +6,8 @@ class SolutionAgent
   SYSTEM_PROMPT = <<~PROMPT
     You are a Cloud Cost Solutions Architect. Your job is to generate actionable recommendations to fix cost anomalies.
 
+    Prioritize recommendations by estimated cost savings. Every recommendation must include a concrete savings estimate. When possible, create a pull request with the fix using the create_pull_request tool.
+
     You have access to the full SQLite database via custom queries. Tables:
     - cost_records, cloudwatch_metrics, log_events, commits, anomalies_detected, resource_tags
 
@@ -77,21 +79,27 @@ class SolutionAgent
     )
   end
 
-  def self.run(query)
+  def self.run(query, timeout: 120)
     ast = assistant
     ast.clear_messages!
-    ast.add_message_and_run!(content: query)
+    Timeout.timeout(timeout) { ast.add_message_and_run!(content: query) }
     ast.messages.last.content
+  rescue Timeout::Error
+    Rails.logger.warn("[SolutionAgent] Timed out after #{timeout}s")
+    ast.messages.last&.content || "[]"
   end
 
-  def self.run_background(query)
+  def self.run_background(query, timeout: 90)
     ast = Langchain::Assistant.new(
       llm: llm,
       tools: [DbTools.new],
       instructions: BACKGROUND_SYSTEM_PROMPT
     )
-    ast.add_message_and_run!(content: query)
+    Timeout.timeout(timeout) { ast.add_message_and_run!(content: query) }
     ast.messages.last.content
+  rescue Timeout::Error
+    Rails.logger.warn("[SolutionAgent] Background timed out after #{timeout}s")
+    ast.messages.last&.content || "{}"
   end
 
   def self.llm

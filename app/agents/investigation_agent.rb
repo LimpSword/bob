@@ -6,6 +6,8 @@ class InvestigationAgent
   SYSTEM_PROMPT = <<~PROMPT
     You are a Cloud Cost Investigator. Your job is to find the root cause of cost anomalies.
 
+    Focus your investigation on cost drivers and performance bottlenecks. Quantify the cost impact of each finding.
+
     You have access to a SQLite database with these tables:
     - log_events: application logs (severity, message, resource_id, event_timestamp)
     - commits: GitHub commits with AI analysis (sha, author, message, committed_at, risk_score, ai_summary, concerns, files_changed)
@@ -43,6 +45,8 @@ class InvestigationAgent
 
   BACKGROUND_SYSTEM_PROMPT = <<~PROMPT
     You are a Cloud Cost Investigator. Your job is to find the root cause of cost anomalies.
+
+    Focus your investigation on cost drivers and performance bottlenecks. Quantify the cost impact of each finding.
 
     You have access to a SQLite database with these tables:
     - log_events: application logs (severity, message, resource_id, event_timestamp)
@@ -93,21 +97,27 @@ class InvestigationAgent
     )
   end
 
-  def self.run(query)
+  def self.run(query, timeout: 120)
     ast = assistant
     ast.clear_messages!
-    ast.add_message_and_run!(content: query)
+    Timeout.timeout(timeout) { ast.add_message_and_run!(content: query) }
     ast.messages.last.content
+  rescue Timeout::Error
+    Rails.logger.warn("[InvestigationAgent] Timed out after #{timeout}s")
+    ast.messages.last&.content || "{}"
   end
 
-  def self.run_background(query)
+  def self.run_background(query, timeout: 90)
     ast = Langchain::Assistant.new(
       llm: llm,
       tools: [DbTools.new],
       instructions: BACKGROUND_SYSTEM_PROMPT
     )
-    ast.add_message_and_run!(content: query)
+    Timeout.timeout(timeout) { ast.add_message_and_run!(content: query) }
     ast.messages.last.content
+  rescue Timeout::Error
+    Rails.logger.warn("[InvestigationAgent] Background timed out after #{timeout}s")
+    ast.messages.last&.content || "{}"
   end
 
   def self.llm

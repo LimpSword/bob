@@ -7,6 +7,8 @@ class ForecastAgent
   SYSTEM_PROMPT = <<~PROMPT
     You are a Cloud Cost Forecasting Specialist. You predict future cloud costs using AI time series models (Amazon Chronos).
 
+    Focus on services with rising cost trends. Flag services where costs are trending upward by more than 10%.
+
     Your tools:
     - forecast_costs: Predict costs for a service/resource using Chronos (tiny or small model)
     - compare_forecasts: Compare predictions from both Chronos tiny and small models
@@ -40,11 +42,14 @@ class ForecastAgent
     )
   end
 
-  def self.run(query)
+  def self.run(query, timeout: 90)
     ast = assistant
     ast.clear_messages!
-    ast.add_message_and_run!(content: query)
+    Timeout.timeout(timeout) { ast.add_message_and_run!(content: query) }
     ast.messages.last.content
+  rescue Timeout::Error
+    Rails.logger.warn("[ForecastAgent] Timed out after #{timeout}s")
+    ast.messages.last&.content || "[]"
   end
 
   def self.llm
