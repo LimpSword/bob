@@ -18,7 +18,7 @@ import { Recommendations } from './Intelligence';
 import { AIMonitorPanel } from './AIMonitorPanel';
 import { AIChat } from './AIChat';
 import { motion, AnimatePresence } from 'motion/react';
-import { fetchDashboardSummary, fetchMetricsSummary } from '../api';
+import { fetchDashboardSummary, fetchMetricsSummary, fetchFilters } from '../api';
 import { useAgentStream } from '../hooks/useAgentStream';
 import type { MetricSummary, DashboardSummary, RecommendationFinding } from '../types';
 
@@ -28,17 +28,13 @@ const METRIC_CONFIG: Record<string, { title: string; icon: any; color: string }>
   GPUUtilization: { title: 'GPU Usage', icon: Database, color: '#3b82f6' },
 };
 
-const TEAMS = ['All Teams', 'InnoOps', 'CoreInfra', 'DataEngine', 'Frontend'];
-const SERVICES = ['All Services', 'EC2', 'Lambda', 'RDS', 'S3'];
+function getFilterMultiplier(team: string, service: string, teams: string[], services: string[]) {
+  const tIdx = teams.indexOf(team);
+  const sIdx = services.indexOf(service);
 
-function getFilterMultiplier(team: string, service: string) {
-  const tIdx = TEAMS.indexOf(team);
-  const sIdx = SERVICES.indexOf(service);
-  
-  // 基础系数 1.0，根据选择增加显著差异 (0.7 ~ 1.8 范围波动)
-  const teamFactor = tIdx === 0 ? 1.0 : 0.6 + (tIdx * 0.3);
-  const serviceFactor = sIdx === 0 ? 1.0 : 0.9 + (sIdx * 0.1);
-  
+  const teamFactor = tIdx <= 0 ? 1.0 : 0.6 + (tIdx * 0.3);
+  const serviceFactor = sIdx <= 0 ? 1.0 : 0.9 + (sIdx * 0.1);
+
   return teamFactor * serviceFactor;
 }
 
@@ -143,17 +139,28 @@ function CustomSelect({ value, onChange, options, minWidth = 'min-w-32' }: {
 
 export default function Dashboard() {
   const [activeTab, setActiveTab] = useState('problems');
-  const [selectedTeam, setSelectedTeam] = useState(TEAMS[0]);
-  const [selectedService, setSelectedService] = useState(SERVICES[0]);
+  const [teams, setTeams] = useState<string[]>(['All Teams']);
+  const [services, setServices] = useState<string[]>(['All Services']);
+  const [selectedTeam, setSelectedTeam] = useState('All Teams');
+  const [selectedService, setSelectedService] = useState('All Services');
   const [metricCards, setMetricCards] = useState<ReturnType<typeof buildResourceCard>[]>([]);
   const [dashboard, setDashboard] = useState<DashboardSummary | null>(null);
   const [chatOpen, setChatOpen] = useState(false);
   const agentStream = useAgentStream();
 
   useEffect(() => {
+    fetchFilters()
+      .then(({ teams: t, services: s }) => {
+        setTeams(['All Teams', ...t]);
+        setServices(['All Services', ...s]);
+      })
+      .catch((err) => console.error('Failed to fetch filters:', err));
+  }, []);
+
+  useEffect(() => {
     fetchMetricsSummary(1)
       .then((metrics) => {
-        const multiplier = getFilterMultiplier(selectedTeam, selectedService);
+        const multiplier = getFilterMultiplier(selectedTeam, selectedService, teams, services);
         const cpu = metrics.find(m => m.metric_name === 'CPUUtilization');
         const mem = metrics.find(m => m.metric_name === 'MemoryUtilization');
         const gpu = metrics.find(m => m.metric_name === 'GPUUtilization');
@@ -168,7 +175,7 @@ export default function Dashboard() {
       })
       .catch((err) => {
         console.error('Failed to fetch metrics summary:', err);
-        const multiplier = getFilterMultiplier(selectedTeam, selectedService);
+        const multiplier = getFilterMultiplier(selectedTeam, selectedService, teams, services);
         setMetricCards([
           buildResourceCard(undefined, 'CPU Usage', Cpu, '#06b6d4', multiplier),
           buildResourceCard(undefined, 'Memory Usage', Activity, '#a855f7', multiplier),
@@ -180,7 +187,7 @@ export default function Dashboard() {
     fetchDashboardSummary()
       .then(setDashboard)
       .catch((err) => console.error('Failed to fetch dashboard summary:', err));
-  }, [selectedTeam, selectedService]);
+  }, [selectedTeam, selectedService, teams, services]);
 
   return (
     <div className="flex h-screen bg-[#F5F5F7] text-zinc-800 font-sans overflow-hidden relative">
@@ -241,6 +248,33 @@ export default function Dashboard() {
                       {/* Filter Bar */}
                       <div className="flex items-center gap-6">
                         <div className="flex items-center gap-3">
+<<<<<<< HEAD
+                          <label className="text-[10px] font-bold text-zinc-600 uppercase tracking-wider whitespace-nowrap">Team</label>
+                          <div className="relative group">
+                            <select
+                              value={selectedTeam}
+                              onChange={(e) => setSelectedTeam(e.target.value)}
+                              className="min-w-32 bg-white/[0.03] border border-white/[0.08] rounded-xl py-1.5 px-3 text-xs text-zinc-300 appearance-none focus:outline-none focus:border-indigo-500/50 transition-all cursor-pointer group-hover:bg-white/[0.05]"
+                            >
+                              {teams.map(team => <option key={team} value={team}>{team}</option>)}
+                            </select>
+                            <ChevronDown className="absolute right-3 top-1/2 -translate-y-1/2 w-3 h-3 text-zinc-600 pointer-events-none group-hover:text-zinc-400 transition-colors" />
+                          </div>
+                        </div>
+
+                        <div className="flex items-center gap-3">
+                          <label className="text-[10px] font-bold text-zinc-600 uppercase tracking-wider whitespace-nowrap">Service Type</label>
+                          <div className="relative group">
+                            <select
+                              value={selectedService}
+                              onChange={(e) => setSelectedService(e.target.value)}
+                              className="min-w-32 bg-white/[0.03] border border-white/[0.1] rounded-xl py-1.5 px-3 text-xs text-zinc-300 appearance-none focus:outline-none focus:border-indigo-500/50 transition-all cursor-pointer group-hover:bg-white/[0.05]"
+                            >
+                              {services.map(service => <option key={service} value={service}>{service}</option>)}
+                            </select>
+                            <ChevronDown className="absolute right-3 top-1/2 -translate-y-1/2 w-3 h-3 text-zinc-600 pointer-events-none group-hover:text-zinc-400 transition-colors" />
+                          </div>
+=======
                           <label className="text-[10px] font-bold text-zinc-500 uppercase tracking-wider whitespace-nowrap">Team</label>
                           <CustomSelect
                             value={selectedTeam}
@@ -256,6 +290,7 @@ export default function Dashboard() {
                             onChange={setSelectedService}
                             options={SERVICES}
                           />
+>>>>>>> b7e70e9 (frontend2)
                         </div>
                       </div>
                     </div>
@@ -279,6 +314,27 @@ export default function Dashboard() {
                     ))}
                   </div>
 
+<<<<<<< HEAD
+                  {/* Main Content Grid - 50/50 Split */}
+                  <div className="grid grid-cols-1 lg:grid-cols-2 gap-8 min-h-[700px] mb-8">
+                    {/* Left Column - AI Monitor */}
+                    <div className="h-full overflow-hidden">
+                      <AIMonitorPanel
+                        events={agentStream.events}
+                        thinkingSteps={agentStream.thinkingSteps}
+                        activeStep={agentStream.activeStep}
+                        toolSteps={agentStream.toolSteps}
+                        findingsCount={agentStream.findingsCount}
+                        isConnected={agentStream.isConnected}
+                        isCycleActive={agentStream.isCycleActive}
+                      />
+                    </div>
+
+                    {/* Right Column - AI Assistant */}
+                    <div className="h-full overflow-hidden">
+                      <AIChat />
+                    </div>
+=======
                   {/* AI Monitor Panel - Full Width */}
                   <div className="h-[500px] mb-8">
                     <AIMonitorPanel
@@ -288,6 +344,7 @@ export default function Dashboard() {
                       findingsCount={agentStream.findingsCount}
                       isConnected={agentStream.isConnected}
                     />
+>>>>>>> b7e70e9 (frontend2)
                   </div>
                 </>
               ) : (

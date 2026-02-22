@@ -58,8 +58,70 @@ class ApiController < ApplicationController
   def anomalies
     records = AnomalyDetected.recent
     records = records.open if params[:status] == "open"
+    records = records.resolved if params[:status] == "resolved"
     records = records.by_severity(params[:severity]) if params[:severity].present?
     render json: records
+  end
+
+  # PATCH /api/anomalies/:id/resolve
+  def resolve_anomaly
+    anomaly = AnomalyDetected.find_by(id: params[:id])
+    return render(json: { error: "Not found" }, status: :not_found) unless anomaly
+
+    anomaly.update!(status: "resolved", resolved_at: Time.current)
+    render json: anomaly
+  end
+
+  # DELETE /api/anomalies/resolved
+  def clear_resolved
+    count = AnomalyDetected.resolved.delete_all
+    render json: { deleted: count }
+  end
+
+  # GET /api/resources
+  COST_SERVICE_MAP = {
+    "lambda:function" => "AWS Lambda",
+    "ec2:instance" => "Amazon Elastic Compute Cloud",
+    "rds:db" => "Amazon RDS"
+  }.freeze
+
+  WATCH_FOR_HINTS = {
+    "lambda:function" => "Compare Duration p50 vs p90 for latency divergence; check Errors Sum for error rate spikes",
+    "ec2:instance" => "Check CPUUtilization average and peak; monitor NetworkIn/NetworkOut for traffic anomalies",
+    "rds:db" => "Check DatabaseConnections and CPUUtilization; monitor FreeStorageSpace trend"
+  }.freeze
+
+  def resources
+    resource_ids = (
+      CloudwatchMetric.distinct.pluck(:resource_id) +
+      ResourceTag.distinct.pluck(:resource_id)
+    ).uniq.compact
+
+    result = resource_ids.map do |rid|
+      resource_type = ResourceTag.where(resource_id: rid).pick(:resource_type) || infer_resource_type(rid)
+
+      metrics_available = CloudwatchMetric.where(resource_id: rid)
+        .distinct
+        .pluck(:metric_name, :stat)
+        .map { |name, stat| { metric_name: name, stat: stat } }
+
+      cost_service = COST_SERVICE_MAP[resource_type]
+      cost_summary = if cost_service
+        CostRecord.where(service: cost_service)
+          .where("period_start >= ?", 7.days.ago)
+          .sum(:amount_cents) / 100.0
+      end
+
+      {
+        resource_id: rid,
+        resource_type: resource_type,
+        metrics_available: metrics_available,
+        cost_summary_7d_usd: cost_summary,
+        watch_for: WATCH_FOR_HINTS[resource_type] || "Review available metrics for anomalies"
+      }
+    end
+
+    render json: result
   end
 
   # GET /api/dashboard_summary?days=7
@@ -130,10 +192,38 @@ class ApiController < ApplicationController
     render json: summary
   end
 
+  # GET /api/filters
+  def filters
+    teams = ResourceTag.where(tag_key: 'Team').distinct.pluck(:tag_value).compact.sort
+    service_types = (
+      CloudwatchMetric.distinct.pluck(:resource_id) +
+      ResourceTag.distinct.pluck(:resource_id)
+    ).uniq.compact.filter_map { |rid|
+      rt = ResourceTag.where(resource_id: rid).pick(:resource_type) || infer_resource_type(rid)
+      case rt
+      when "lambda:function" then "Lambda"
+      when "ec2:instance" then "EC2"
+      when "rds:db" then "RDS"
+      when "s3:bucket" then "S3"
+      end
+    }.uniq.sort
+
+    render json: { teams: teams, services: service_types }
+  end
+
   private
 
   def days_ago
     (params[:days] || 7).to_i.days.ago
+  end
+
+  def infer_resource_type(resource_id)
+    namespace = CloudwatchMetric.where(resource_id: resource_id).pick(:namespace)
+    case namespace
+    when "AWS/Lambda" then "lambda:function"
+    when "AWS/EC2" then "ec2:instance"
+    when "AWS/RDS" then "rds:db"
+    end
   end
 
   def severity_to_impact(severity)

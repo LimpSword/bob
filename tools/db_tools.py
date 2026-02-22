@@ -46,6 +46,20 @@ def _sql_query(sql: str, params: tuple = ()) -> list[dict]:
 
 
 @tool
+def list_resources() -> str:
+    """List all monitored AWS resources with available metrics and analysis hints.
+
+    Returns:
+        JSON list of resources with resource_id, resource_type, metrics_available, cost_summary, and watch_for hints.
+    """
+    data = _api_get("resources", {})
+    if data is not None:
+        return json.dumps(data, default=str)
+    # Fallback: just list distinct resource_ids from cloudwatch_metrics
+    return json.dumps(_sql_query("SELECT DISTINCT resource_id FROM cloudwatch_metrics LIMIT 50"), default=str)
+
+
+@tool
 def query_cloud_metrics(service: str = "", time_range: str = "7d") -> str:
     """Query CloudWatch metrics.
 
@@ -259,13 +273,45 @@ def query_anomalies(status: str = "", severity: str = "", time_range: str = "7d"
 
 
 @tool
+def mark_anomaly_resolved(anomaly_id: int) -> str:
+    """Mark an anomaly as resolved after a fix has been applied (e.g. PR created).
+
+    Args:
+        anomaly_id: The ID of the anomaly to mark as resolved.
+
+    Returns:
+        JSON response confirming the update, or error.
+    """
+    try:
+        resp = httpx.patch(f"{RAILS_URL}/api/anomalies/{anomaly_id}/resolve", timeout=5)
+        resp.raise_for_status()
+        return json.dumps(resp.json(), default=str)
+    except (httpx.ConnectError, httpx.HTTPError):
+        # SQLite fallback — direct UPDATE
+        try:
+            conn = sqlite3.connect(DB_PATH)
+            conn.execute(
+                "UPDATE anomalies_detected SET status = 'resolved', resolved_at = datetime('now') WHERE id = ?",
+                (anomaly_id,),
+            )
+            conn.commit()
+            conn.close()
+            return json.dumps({"status": "resolved", "id": anomaly_id})
+        except Exception as e:
+            return json.dumps({"error": str(e)})
+
+
+@tool
 def create_pull_request(title: str, body: str = "", file_changes: str = "[]") -> str:
     """Create a GitHub pull request with file changes via the Rails backend.
+
+    IMPORTANT: file_changes MUST contain at least one file change — empty arrays will be rejected.
 
     Args:
         title: PR title.
         body: PR description/body.
-        file_changes: JSON string of file changes, e.g. '[{"path": "config/autoscaling.yml", "content": "..."}]'.
+        file_changes: JSON string — a non-empty array of objects, each with "path" and "content" keys.
+            Example: '[{"path": "config/autoscaling.yml", "content": "min_instances: 2\\nmax_instances: 10"}]'
 
     Returns:
         JSON response with PR URL, or error.
@@ -275,13 +321,25 @@ def create_pull_request(title: str, body: str = "", file_changes: str = "[]") ->
     except json.JSONDecodeError:
         return json.dumps({"error": "file_changes must be valid JSON"})
 
+    if not changes:
+        return json.dumps({"error": "file_changes must contain at least one file change with 'path' and 'content'"})
+
+    for i, change in enumerate(changes):
+        if not isinstance(change, dict) or "path" not in change or "content" not in change:
+            return json.dumps({"error": f"file_changes[{i}] must have 'path' and 'content' keys"})
+
     try:
         resp = httpx.post(
             f"{RAILS_URL}/github/pull_requests",
             json={"title": title, "body": body, "file_changes": changes},
             timeout=15,
         )
-        resp.raise_for_status()
+        if resp.status_code >= 400:
+            try:
+                error_body = resp.json()
+            except Exception:
+                error_body = {"error": resp.text}
+            return json.dumps(error_body)
         return json.dumps(resp.json(), default=str)
-    except (httpx.ConnectError, httpx.HTTPError) as e:
-        return json.dumps({"error": f"Failed to create PR: {str(e)}"})
+    except httpx.ConnectError as e:
+        return json.dumps({"error": f"Failed to connect to Rails backend: {str(e)}"})

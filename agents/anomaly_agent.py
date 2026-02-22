@@ -4,7 +4,7 @@ from langchain_core.tools import tool
 from langgraph.prebuilt import create_react_agent
 
 from llm import get_llm
-from tools.db_tools import query_cloud_metrics, query_costs, query_anomalies, query_logs, run_custom_query
+from tools.db_tools import query_cloud_metrics, query_costs, query_anomalies, query_logs, run_custom_query, list_resources
 from tools.chart_tools import generate_chart
 
 SYSTEM_PROMPT = """You are a Cloud Cost Anomaly Detector. Your job is to analyze cloud costs and metrics to find anomalies.
@@ -15,6 +15,7 @@ You have access to a SQLite database with these tables:
 - anomalies_detected: previously detected anomalies (title, severity, status, deviation_pct)
 
 Your tools:
+- list_resources: lists monitored resources, their available metrics, cost summary, and analysis hints (skip if resource info is already provided in the prompt)
 - query_costs: query cost records by service and time range
 - query_cloud_metrics: query CloudWatch metrics
 - query_anomalies: query previously detected anomalies (filter by status/severity)
@@ -22,21 +23,14 @@ Your tools:
 - run_custom_query: run arbitrary read-only SQL
 - generate_chart: create charts for visualization
 
-Key anomaly signals:
-- Lambda Duration percentiles: p50 vs p90 divergence indicates a subset of invocations is slow.
-  The `stat` column in cloudwatch_metrics distinguishes p50, p90, and Average — query them separately.
-- A large p90/p50 ratio (e.g. >3x) suggests a bimodal latency distribution, often caused by a
-  specific input type triggering a slow code path.
-
 Your process:
-1. Use query_anomalies to check for already-known anomalies before flagging duplicates
-2. Query recent costs and compare to historical baselines
-3. Look for spikes (>50% deviation from average)
-4. Check metrics for correlated anomalies (CPU, memory, invocations)
-5. Check Lambda Duration p50 vs p90 for latency divergence
-6. Use query_logs to correlate cost spikes with error logs
-7. Summarize findings with severity levels
-8. Use generate_chart to visualize anomalies and cost trends when relevant
+1. If resource info is NOT in the prompt, call list_resources to discover resources. Otherwise skip — use the provided info.
+2. Use query_anomalies to check for already-known anomalies before flagging duplicates
+3. For each resource, follow the watch_for hints — query the specific metrics mentioned
+4. Compare recent costs to historical baselines, flag >50% deviation
+5. Use query_logs to correlate cost spikes with error logs
+6. Only flag anomalies backed by ACTUAL numbers — never flag missing data or instrumentation gaps
+7. Use generate_chart to visualize anomalies when relevant
 
 Always respond in the same language as the user's query.
 Be precise with numbers and percentages. Mention specific resource IDs and dates.
@@ -50,7 +44,7 @@ def _get_agent():
     if _agent is None:
         _agent = create_react_agent(
             get_llm(),
-            tools=[query_cloud_metrics, query_costs, query_anomalies, query_logs, run_custom_query, generate_chart],
+            tools=[list_resources, query_cloud_metrics, query_costs, query_anomalies, query_logs, run_custom_query, generate_chart],
             prompt=SYSTEM_PROMPT,
         )
     return _agent

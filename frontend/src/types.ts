@@ -120,12 +120,27 @@ export interface RecommendationFinding {
   reason?: string;
 }
 
+export interface PrFinding {
+  pr_number?: number;
+  pr_url?: string;
+  branch?: string;
+  title?: string;
+}
+
 export interface AgentEvent {
-  type: 'status' | 'anomaly' | 'forecast' | 'recommendation' | 'cycle_complete' | 'error' | 'heartbeat';
+  type: 'status' | 'thinking' | 'anomaly' | 'forecast' | 'recommendation' | 'pr' | 'cycle_complete' | 'error' | 'heartbeat';
   content?: string;
-  data?: AnomalyFinding | ForecastFinding | RecommendationFinding;
+  action?: 'start' | 'investigating' | 'found' | 'insight' | 'pr_created';
+  data?: AnomalyFinding | ForecastFinding | RecommendationFinding | PrFinding;
   timestamp?: number;
   id?: string; // client-generated for React keys
+}
+
+export interface ThinkingStep {
+  id: string;
+  action: 'start' | 'investigating' | 'found' | 'insight' | 'pr_created';
+  content: string;
+  time: string;
 }
 
 export interface ChatStepEvent {

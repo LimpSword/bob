@@ -26,7 +26,7 @@ class PullRequestService
 
     pr = client.create_pull_request(@repo, "main", branch, title, body)
 
-    { pr_number: pr.number, pr_url: pr.html_url, branch: branch }
+    { pr_number: pr.number, pr_url: pr.html_url, branch: branch, title: title }
   rescue Octokit::Error => e
     raise Error, "GitHub API error: #{e.message}"
   end

@@ -4,7 +4,7 @@ from langchain_core.tools import tool
 from langgraph.prebuilt import create_react_agent
 
 from llm import get_llm
-from tools.db_tools import query_costs, query_cloud_metrics, query_resource_tags, query_anomalies, create_pull_request, run_custom_query
+from tools.db_tools import query_costs, query_cloud_metrics, query_resource_tags, query_anomalies, create_pull_request, run_custom_query, mark_anomaly_resolved
 
 SYSTEM_PROMPT = """You are a Cloud Cost Solutions Architect. Your job is to generate actionable recommendations to fix cost anomalies.
 
@@ -33,8 +33,10 @@ Your tools:
 - query_anomalies: check detected anomalies for context
 - create_pull_request: submit fixes directly as GitHub PRs with file changes
 - run_custom_query: run arbitrary read-only SQL
+- mark_anomaly_resolved: mark an anomaly as resolved after creating a PR that fixes it
 
 When you have a concrete code or config fix, use create_pull_request to submit it directly.
+After creating a PR that fixes an anomaly, call mark_anomaly_resolved with the anomaly ID so it won't be re-analyzed in future cycles.
 
 Always respond in the same language as the user's query.
 Be specific and actionable. Reference actual resource IDs and metrics from the database."""
@@ -47,7 +49,7 @@ def _get_agent():
     if _agent is None:
         _agent = create_react_agent(
             get_llm(),
-            tools=[query_costs, query_cloud_metrics, query_resource_tags, query_anomalies, create_pull_request, run_custom_query],
+            tools=[query_costs, query_cloud_metrics, query_resource_tags, query_anomalies, create_pull_request, run_custom_query, mark_anomaly_resolved],
             prompt=SYSTEM_PROMPT,
         )
     return _agent

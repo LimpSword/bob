@@ -20,8 +20,12 @@ Rails.application.routes.draw do
     get "commits",   to: "api#commits"
     get "resource_tags", to: "api#resource_tags"
     get "anomalies", to: "api#anomalies"
+    patch "anomalies/:id/resolve", to: "api#resolve_anomaly"
+    delete "anomalies/resolved", to: "api#clear_resolved"
+    get "resources", to: "api#resources"
     get "dashboard_summary", to: "api#dashboard_summary"
     get "metrics_summary", to: "api#metrics_summary"
+    get "filters", to: "api#filters"
   end
 
   # Render dynamic PWA files from app/views/pwa/* (remember to link manifest in application.html.erb)

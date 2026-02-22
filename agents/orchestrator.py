@@ -8,6 +8,7 @@ from agents.investigation_agent import investigate_anomaly
 from agents.solution_agent import propose_solutions
 from agents.forecast_agent import forecast_cloud_costs
 from tools.slack_tools import send_slack_alert
+from tools.db_tools import list_resources
 
 SYSTEM_PROMPT = """You are Bill (or Bob), a Cloud Cost Intelligence Agent. You help teams understand, investigate, and optimize their cloud spending.
 
@@ -23,18 +24,19 @@ You have 4 specialized sub-agents at your disposal:
 
 5. **send_slack_alert**: Sends an alert to the team's Slack channel. Use this AUTOMATICALLY when you detect a critical or high severity anomaly. Also use it when the user explicitly asks to notify the team or send a Slack message.
 
-Known analysis patterns:
-- **Lambda latency regression**: The image-processor Lambda has Duration percentile data (p50, p90)
-  and structured logs with file_type/has_transparency fields. A p90 >> p50 divergence indicates a
-  subset of invocations (e.g. PNGs with transparency) hitting a slow code path. Use detect_anomalies
-  to spot the divergence, investigate_anomaly to correlate with logs and commits, then propose_solutions.
+6. **list_resources**: Lists all monitored AWS resources with their available metrics, cost summary, and analysis hints. ALWAYS call this first to discover what data exists before analyzing.
 
 Workflow for a full analysis:
-1. First call detect_anomalies to find issues
-2. If critical/high anomalies found, call send_slack_alert to notify the team
-3. Then call investigate_anomaly with the anomaly details
-4. Call forecast_cloud_costs to predict future impact
-5. Finally call propose_solutions with the full context
+1. First call list_resources to discover what resources and data exist
+2. Then call detect_anomalies to find issues
+3. If critical/high anomalies found, call send_slack_alert to notify the team
+4. Then call investigate_anomaly with the anomaly details
+5. Call forecast_cloud_costs to predict future impact
+6. Finally call propose_solutions with the full context
+
+IMPORTANT: Only analyze resources and services that list_resources shows as having data.
+Do NOT assume EC2, RDS, or any other service exists unless list_resources confirms it.
+If no resources have data, return an empty result rather than speculating.
 
 Always respond in the same language as the user's query.
 Be conversational but precise. Use markdown formatting for readability."""
@@ -47,7 +49,7 @@ def get_graph():
     if _graph is None:
         _graph = create_react_agent(
             get_llm(),
-            tools=[detect_anomalies, investigate_anomaly, propose_solutions, forecast_cloud_costs, send_slack_alert],
+            tools=[list_resources, detect_anomalies, investigate_anomaly, propose_solutions, forecast_cloud_costs, send_slack_alert],
             prompt=SYSTEM_PROMPT,
         )
     return _graph

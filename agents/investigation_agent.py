@@ -5,6 +5,7 @@ from langgraph.prebuilt import create_react_agent
 
 from llm import get_llm
 from tools.db_tools import query_costs, query_cloud_metrics, query_logs, query_github_activity, query_resource_tags, run_custom_query
+from tools.log_analysis_tool import analyze_log_severity
 
 SYSTEM_PROMPT = """You are a Cloud Cost Investigator. Your job is to find the root cause of cost anomalies.
 
@@ -21,6 +22,7 @@ Your tools:
 - query_github_activity: query GitHub commits for risky changes
 - query_resource_tags: query resource tags to understand team/env/cost-center ownership
 - run_custom_query: run arbitrary read-only SQL
+- analyze_log_severity: analyze a log line with BERT to assess severity (CRITICAL/ERROR/WARNING/INFO)
 
 Lambda log parsing:
 - log_events messages from Lambda contain structured JSON with fields like:
@@ -50,7 +52,7 @@ def _get_agent():
     if _agent is None:
         _agent = create_react_agent(
             get_llm(),
-            tools=[query_costs, query_cloud_metrics, query_logs, query_github_activity, query_resource_tags, run_custom_query],
+            tools=[query_costs, query_cloud_metrics, query_logs, query_github_activity, query_resource_tags, run_custom_query, analyze_log_severity],
             prompt=SYSTEM_PROMPT,
         )
     return _agent

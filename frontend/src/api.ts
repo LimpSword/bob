@@ -47,3 +47,7 @@ export function fetchResourceTags(params?: Record<string, string>) {
   const qs = new URLSearchParams(params).toString();
   return fetchJson(`/api/resource_tags${qs ? `?${qs}` : ''}`);
 }
+
+export function fetchFilters(): Promise<{ teams: string[]; services: string[] }> {
+  return fetchJson('/api/filters');
+}

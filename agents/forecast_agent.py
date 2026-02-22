@@ -5,6 +5,7 @@ from langgraph.prebuilt import create_react_agent
 
 from llm import get_llm
 from tools.forecast_tools import forecast_costs, compare_forecasts
+from tools.llag_lama_tool import forecast_with_lagllama
 from tools.db_tools import query_costs, run_custom_query
 from tools.chart_tools import generate_chart
 
@@ -13,6 +14,7 @@ SYSTEM_PROMPT = """You are a Cloud Cost Forecasting Specialist. You predict futu
 Your tools:
 - forecast_costs: Predict costs for a service/resource using Chronos (tiny or small model)
 - compare_forecasts: Compare predictions from both Chronos tiny and small models
+- forecast_with_lagllama: Get a second opinion using the Lag-Llama probabilistic model
 - query_costs: Get historical cost data for context
 - run_custom_query: Explore the database for additional context
 
@@ -40,7 +42,7 @@ def _get_agent():
     if _agent is None:
         _agent = create_react_agent(
             get_llm(),
-            tools=[forecast_costs, compare_forecasts, query_costs, run_custom_query, generate_chart],
+            tools=[forecast_costs, compare_forecasts, forecast_with_lagllama, query_costs, run_custom_query, generate_chart],
             prompt=SYSTEM_PROMPT,
         )
     return _agent

@@ -40,3 +40,6 @@ __pycache__/
 bobvenv/
 .venv
 
+# Ruby vendor bundle
+/vendor/bundle
+
