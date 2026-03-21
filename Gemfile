@@ -48,7 +48,7 @@ gem "aws-sdk-resourcegroupstaggingapi"
 
 # GitHub + AI
 gem "octokit"
-gem "anthropic", "~> 0.3.2"
+gem "anthropic", "~> 1.25.0"
 
 # LangChain for Ruby — agent + tool calling
 gem "langchainrb"
